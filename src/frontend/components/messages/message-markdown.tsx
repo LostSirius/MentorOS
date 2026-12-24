@@ -17,8 +17,16 @@ export const MessageMarkdown: FC<MessageMarkdownProps> = ({ content }) => {
         p({ children }) {
           return <p className="mb-2 last:mb-0">{children}</p>
         },
-        img({ node, ...props }) {
-          return <img className="max-w-[67%]" {...props} />
+        img({ node, alt, ...props }) {
+          return (
+            <img
+              className="max-w-[67%]"
+              alt={alt ?? ""}
+              loading="lazy"
+              decoding="async"
+              {...props}
+            />
+          )
         },
         code({ node, className, children, ...props }) {
           const childArray = React.Children.toArray(children)

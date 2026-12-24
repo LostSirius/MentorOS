@@ -40,6 +40,8 @@ jobs:
           cache-dependency-path: src/frontend/package-lock.json
       - name: Install
         run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Typecheck
         run: npm run type-check
       - name: Test

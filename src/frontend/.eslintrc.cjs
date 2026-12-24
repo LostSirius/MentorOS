@@ -1,5 +1,4 @@
-{
-  "$schema": "https://json.schemastore.org/eslintrc",
+module.exports = {
   "root": true,
   "extends": [
     "next/core-web-vitals",
@@ -13,7 +12,8 @@
   "settings": {
     "tailwindcss": {
       "callees": ["cn", "cva"],
-      "config": "tailwind.config.ts"
+      // Resolve from this file even when lint runs from a different working directory.
+      "config": require.resolve("./tailwind.config.ts")
     }
   },
   "overrides": [

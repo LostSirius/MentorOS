@@ -34,6 +34,7 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
   useHotkey("o", () => handleNewChat())
 
   const params = useParams()
+  const { showCanvas, setShowCanvas } = useContext(CopilotContext)
 
   const {
     setChatMessages,
@@ -198,8 +199,6 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
   if (loading) {
     return <Loading />
   }
-
-  const { showCanvas, setShowCanvas } = useContext(CopilotContext)
 
   return (
     <div className="relative flex h-full flex-col items-center bg-transparent">
