@@ -1,3 +1,4 @@
+import { getBackendUrl } from "./skills-backend"
 import type { CopilotMode } from "./copilot-prompts"
 import {
   inferSkillIdFromText,
@@ -5,9 +6,7 @@ import {
   STAGE_SUPPORT_SKILLS
 } from "./research-workflow"
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL ||
-  "http://localhost:6000"
+export { getBackendUrl }
 
 /** Canvas / flow mode → skill directory id (silent mapping, never shown in UI) */
 export const MODE_TO_SKILL: Record<string, string> = {
@@ -16,14 +15,6 @@ export const MODE_TO_SKILL: Record<string, string> = {
   "literature-review": "literature-review",
   brainstorm: "brainstorm",
   "knowledge-graph": ""
-}
-
-export function getBackendUrl() {
-  return (
-    (typeof process !== "undefined" &&
-      process.env.NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL) ||
-    BACKEND_URL
-  )
 }
 
 /**

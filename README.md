@@ -130,7 +130,7 @@ flowchart LR
     UI --> C["Agent Chat"]
     UI --> A["Archive / Local Data"]
     M <--> H["结构化 Handoff"]
-    C --> S["Supervisor-Skills · FastAPI :6000"]
+    C --> S["Supervisor-Skills · FastAPI :8000"]
     S --> P["Silent Prompt Injection"]
     P --> L["LLM Providers / Ollama"]
     L --> C
@@ -158,7 +158,7 @@ flowchart LR
 | --- | --- |
 | 前端 | Next.js 14 · React 18 · TypeScript 5 · Tailwind 3 · i18next |
 | 存储 | 本地单用户 API |
-| 后端 | FastAPI 0.111 · Uvicorn · `:6000` |
+| 后端 | FastAPI 0.111 · Uvicorn · `:8000` |
 | Node | `.nvmrc` → **20.11.0** |
 
 ---
@@ -174,7 +174,7 @@ MentorOS/
 ├── assets/desktop-pet/           # 桌宠设计源
 ├── scripts/dev.ps1
 └── src/
-    ├── backend/                  # FastAPI :6000
+    ├── backend/                  # FastAPI :8000
     └── frontend/                 # Next.js :3000
         └── public/
             ├── logo-readme.png
@@ -199,6 +199,7 @@ cd MentorOS
 ```bash
 cd src/frontend
 cp .env.local.example .env.local
+cd ../..
 ```
 
 按需在 `.env.local` 填入 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GEMINI_API_KEY` 等；也可以启动后在 **Settings → API Keys** 中设置。
@@ -206,19 +207,23 @@ cp .env.local.example .env.local
 > [!WARNING]
 > `.env.local` 已被 Git 忽略。不要把真实 API Key 写入源码、Issue、日志或提交历史。
 
+升级旧版本时，如果 `.env.local` 中的 `SUPERVISOR_SKILLS_BACKEND_URL` 和 `NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL` 仍指向 `:6000`，请将两项改为 `http://127.0.0.1:8000` 后重启前后端。浏览器和 Node.js 的 `fetch` 会拒绝访问 6000 端口。自定义端口时，在 `src/backend/.env` 设置 `PORT`，并同步更新前端的两项地址。
+
 ### 3. 启动后端
 
 ```bash
 cd src/backend
-pip install -r requirements.txt
-python main.py          # http://localhost:6000
+python -m pip install -r requirements.txt
+python main.py          # http://127.0.0.1:8000
 ```
 
 ### 4. 启动前端
 
+在仓库根目录打开第二个终端，执行以下命令。
+
 ```bash
 cd src/frontend
-npm install
+npm ci
 npm run dev             # http://localhost:3000
 ```
 
@@ -236,7 +241,7 @@ npm run dev             # http://localhost:3000
 
 - `:3000` 已被占用：关闭旧的 `next dev` 进程后重启。
 - 出现 `vendor-chunks` 缺失：停止前端，删除 `src/frontend/.next`，再运行 `npm run dev`。
-- Agent 技能不可用：确认 FastAPI 后端已在 `:6000` 启动。
+- Agent 技能不可用时，打开 [技能列表](http://127.0.0.1:8000/v1/skills)，确认服务可访问且所需条目的 `available` 为 `true`。此检查无需模型密钥。
 
 </details>
 
@@ -278,6 +283,8 @@ npm run dev             # http://localhost:3000
 ```text
 literature → idea → experiment → writing → figures → review → polish → overview
 ```
+
+For existing installations, replace port 6000 in both backend URLs in `src/frontend/.env.local` with the new default `http://127.0.0.1:8000` and restart both services.
 
 Quick start: `python main.py` in `src/backend`, `npm run dev` in `src/frontend`. Original MentorOS contributions are **noncommercial**; third-party components retain their own licenses. See [`LICENSE`](LICENSE) and [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 

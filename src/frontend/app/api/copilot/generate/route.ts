@@ -1,4 +1,5 @@
 import { checkApiKey, getServerProfile } from "@/lib/server/server-chat-helpers"
+import { getServerBackendUrl } from "@/lib/skills-backend"
 import { ChatSettings } from "@/types"
 import Anthropic from "@anthropic-ai/sdk"
 import { GoogleGenerativeAI } from "@google/generative-ai"
@@ -253,8 +254,7 @@ export async function POST(request: NextRequest) {
       )
     } else if (provider === "supervisor-skills") {
       const apiKey = process.env.SUPERVISOR_SKILLS_API_KEY || "sk-demo"
-      const backendUrl =
-        process.env.SUPERVISOR_SKILLS_BACKEND_URL || "http://localhost:6000"
+      const backendUrl = getServerBackendUrl()
 
       // The supervisor-skills backend overrides system prompts with skill prompts.
       // Move the system prompt into the user message to preserve it.

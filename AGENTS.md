@@ -18,7 +18,7 @@ Cursor rule: `.cursor/rules/mentoros-modules.mdc`
 ## Runtime vs design assets
 
 - Runtime UI: `src/frontend`
-- Runtime skills API: `src/backend` (`python main.py` → `:6000`)
+- Runtime skills API: `src/backend` (`python main.py` → `:8000`)
 - Shipped pets: `src/frontend/public/pets/qpack/<character>/*.svg`
 - Design source for those pets: `assets/desktop-pet/`
 

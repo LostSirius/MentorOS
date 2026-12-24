@@ -1,3 +1,4 @@
+import { getServerBackendUrl } from "@/lib/skills-backend"
 import { ChatSettings } from "@/types"
 import { OpenAIStream, StreamingTextResponse } from "ai"
 import { ServerRuntime } from "next"
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   try {
     const envApiKey = process.env.SUPERVISOR_SKILLS_API_KEY || "sk-demo"
-    const backendUrl = process.env.SUPERVISOR_SKILLS_BACKEND_URL || "http://localhost:6000"
+    const backendUrl = getServerBackendUrl()
 
     const supervisorSkills = new OpenAI({
       apiKey: envApiKey,

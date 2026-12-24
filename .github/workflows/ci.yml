@@ -20,6 +20,8 @@ jobs:
         run: pip install -r requirements.txt
       - name: Compile
         run: python -m compileall -q -x "(plugins/.+/scripts)" .
+      - name: Check skill discovery and local defaults
+        run: python -m unittest discover -s tests
 
   frontend:
     runs-on: ubuntu-latest

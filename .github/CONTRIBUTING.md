@@ -21,12 +21,12 @@ Thank you for helping improve MentorOS. This repository follows a **research-wor
 ```bash
 # backend
 cd src/backend
-pip install -r requirements.txt
-python main.py          # http://localhost:6000
+python -m pip install -r requirements.txt
+python main.py          # http://127.0.0.1:8000
 
 # frontend (second terminal)
 cd src/frontend
-npm install
+npm ci
 cp .env.local.example .env.local
 npm run dev             # http://localhost:3000
 ```
@@ -48,7 +48,7 @@ Do **not** commit `.env.local`, `node_modules/`, `.next/`, `_vendor/`, or zip ar
 3. If you change a module, update the matching distill spec / injectable when behavior changes.
 4. Run what you can locally:
    - Frontend: `npm run type-check` and `npm test` in `src/frontend`
-   - Backend: `python -m compileall -q .` in `src/backend`
+   - Backend: `python -m compileall -q .` and `python -m unittest discover -s tests` in `src/backend`
 5. Fill in the PR template.
 
 ## Directory map

@@ -40,7 +40,11 @@ BASE_DIR = Path(__file__).resolve().parent
 # local plugins/ folder inside the backend package.
 _default_skills = BASE_DIR.parent / "plugins" / "phd-research" / "skills"
 _fallback_skills = BASE_DIR / "plugins" / "phd-research" / "skills"
-SKILLS_DIR = Path(os.getenv("SKILLS_DIR", _default_skills if _default_skills.exists() else _fallback_skills))
+SKILLS_DIR = Path(
+    os.getenv("SKILLS_DIR", "").strip()
+    or (_default_skills if _default_skills.exists() else _fallback_skills)
+)
+DEFAULT_PORT = 8000
 
 DEFAULT_ANTHROPIC_MODEL = "claude-3-5-sonnet-20241022"
 
@@ -721,5 +725,5 @@ def _build_fallback_response(skill_dir: str, user_msg: str) -> str:
 if __name__ == "__main__":
     import uvicorn
 
-    port = int(os.getenv("PORT", "6000"))
+    port = int(os.getenv("PORT") or DEFAULT_PORT)
     uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)

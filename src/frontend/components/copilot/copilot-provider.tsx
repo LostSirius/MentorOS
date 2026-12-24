@@ -18,11 +18,8 @@ import type { ExperimentRecord } from "@/lib/experiment-types"
 import type { FigureSession } from "@/lib/figure-types"
 import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
+import { getBackendUrl } from "@/lib/skills-backend"
 import { FC, ReactNode, useEffect, useState } from "react"
-
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL ||
-  "http://localhost:6000"
 
 interface CopilotProviderProps {
   children: ReactNode
@@ -106,7 +103,7 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
   }, [apiKey])
 
   useEffect(() => {
-    fetch(`${BACKEND_URL}/v1/skills`)
+    fetch(`${getBackendUrl()}/v1/skills`)
       .then(res => res.json())
       .then(data => {
         if (data.skills) setAvailableSkills(data.skills)
