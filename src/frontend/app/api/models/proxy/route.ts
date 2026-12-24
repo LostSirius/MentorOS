@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 
 export const runtime = "nodejs"
+// The no-proxy branch must not become a permanent empty catalog at build time.
+export const dynamic = "force-dynamic"
 
 /**
  * List models from OPENAI_API_BASE (/v1/models) when a proxy is configured.

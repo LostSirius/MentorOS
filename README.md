@@ -232,7 +232,8 @@ npm run dev             # http://localhost:3000
 | 命令 | 作用 |
 | --- | --- |
 | `npm run dev` | 开发服务器 |
-| `npm run build` / `start` | 生产构建 |
+| `npm run build` / `npm start` | 构建和启动生产版本。构建时需要访问 Google Fonts 下载 Inter 字体 |
+| `node scripts/check-runtime-config.cjs` | 在生产构建后用本地模拟服务检查模型配置和模型列表，无需真实密钥 |
 | `npm run type-check` | TypeScript |
 | `npm test` | Jest |
 
@@ -242,6 +243,7 @@ npm run dev             # http://localhost:3000
 - `:3000` 已被占用：关闭旧的 `next dev` 进程后重启。
 - 出现 `vendor-chunks` 缺失：停止前端，删除 `src/frontend/.next`，再运行 `npm run dev`。
 - Agent 技能不可用时，打开 [技能列表](http://127.0.0.1:8000/v1/skills)，确认服务可访问且所需条目的 `available` 为 `true`。此检查无需模型密钥。
+- 部署后更换模型服务地址或模型名称时，重启前端服务即可重新读取服务端环境变量。`NEXT_PUBLIC_*` 变量会写入浏览器端代码，调整后需要重新构建。
 
 </details>
 

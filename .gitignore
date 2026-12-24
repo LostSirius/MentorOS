@@ -47,7 +47,8 @@ src/frontend/public/sw.js
 src/frontend/public/sw.js.map
 src/frontend/public/workbox-*.js
 src/frontend/public/workbox-*.js.map
-src/frontend/public/worker-development.js
+src/frontend/public/worker-*.js
+src/frontend/public/worker-*.js.map
 
 # --- Vendor clones (local reference only; do not commit) ---
 _vendor/
