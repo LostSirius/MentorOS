@@ -1,4 +1,5 @@
 import { ChatbotUIContext } from "@/context/context"
+import { CopilotContext } from "@/context/copilot-context"
 import {
   PROFILE_CONTEXT_MAX,
   PROFILE_DISPLAY_NAME_MAX,
@@ -57,6 +58,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   defaultTab = "profile"
 }) => {
   const { t } = useTranslation()
+  const { agentStatus, refreshAgent } = useContext(CopilotContext)
   const {
     profile,
     setProfile,
@@ -299,7 +301,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   )
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       buttonRef.current?.click()
     }
   }
@@ -437,6 +439,25 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
             </TabsList>
 
             <TabsContent className="mt-4 space-y-4" value="keys">
+              <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
+                <div className="grow text-xs leading-relaxed">
+                  <p className="font-medium">
+                    {t("research.settings.agent.title")}
+                  </p>
+                  <p role="status" className="text-muted-foreground">
+                    {t(`research.settings.agent.${agentStatus}`)}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={agentStatus === "checking"}
+                  onClick={refreshAgent}
+                >
+                  {t("research.settings.agent.retry")}
+                </Button>
+              </div>
               <div className="rounded-xl border border-teal-600/20 bg-teal-500/[0.06] px-3 py-2.5 text-[12px] leading-relaxed text-stone-700 dark:border-teal-400/20 dark:bg-teal-400/5 dark:text-white/70">
                 <p>{t("research.settings.keysIntro")}</p>
                 <p className="mt-1.5 text-stone-500 dark:text-white/45">

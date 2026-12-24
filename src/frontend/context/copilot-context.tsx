@@ -5,6 +5,7 @@ import type { ExperimentRecord } from "@/lib/experiment-types"
 import type { FigureSession } from "@/lib/figure-types"
 import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
+import type { AgentStatus } from "@/lib/skills-backend"
 import { Dispatch, SetStateAction, createContext } from "react"
 
 export type CanvasMode =
@@ -271,15 +272,13 @@ interface CopilotContextType {
   showCanvas: boolean
   setShowCanvas: Dispatch<SetStateAction<boolean>>
 
-  availableSkills: SkillInfo[]
-  setAvailableSkills: Dispatch<SetStateAction<SkillInfo[]>>
-
   detectedSkill: DetectedSkill | null
   setDetectedSkill: Dispatch<SetStateAction<DetectedSkill | null>>
   agentSystemPrompt: string
   setAgentSystemPrompt: Dispatch<SetStateAction<string>>
   agentReady: boolean
-  setAgentReady: Dispatch<SetStateAction<boolean>>
+  agentStatus: AgentStatus
+  refreshAgent: () => void
 
   apiKey: string
   setApiKey: Dispatch<SetStateAction<string>>
@@ -373,14 +372,13 @@ export const CopilotContext = createContext<CopilotContextType>({
   setReviewError: () => {},
   showCanvas: true,
   setShowCanvas: () => {},
-  availableSkills: [],
-  setAvailableSkills: () => {},
   detectedSkill: null,
   setDetectedSkill: () => {},
   agentSystemPrompt: "",
   setAgentSystemPrompt: () => {},
   agentReady: false,
-  setAgentReady: () => {},
+  agentStatus: "checking",
+  refreshAgent: () => {},
   apiKey: "",
   setApiKey: () => {},
   uploadedFileContent: "",

@@ -9,7 +9,6 @@ import {
   GraphNode,
   GraphEdge,
   Critique,
-  SkillInfo,
   DetectedSkill,
   LiteratureReviewResult
 } from "@/context/copilot-context"
@@ -18,7 +17,7 @@ import type { ExperimentRecord } from "@/lib/experiment-types"
 import type { FigureSession } from "@/lib/figure-types"
 import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
-import { getBackendUrl } from "@/lib/skills-backend"
+import { checkAgent, type AgentStatus } from "@/lib/skills-backend"
 import { FC, ReactNode, useEffect, useState } from "react"
 
 interface CopilotProviderProps {
@@ -79,12 +78,12 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [showCanvas, setShowCanvas] = useState(true)
 
-  const [availableSkills, setAvailableSkills] = useState<SkillInfo[]>([])
   const [detectedSkill, setDetectedSkill] = useState<DetectedSkill | null>(
     null
   )
   const [agentSystemPrompt, setAgentSystemPrompt] = useState("")
-  const [agentReady, setAgentReady] = useState(false)
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>("checking")
+  const [attempt, setAttempt] = useState(0)
 
   const [uploadedFileContent, setUploadedFileContent] = useState("")
   const [uploadedFileName, setUploadedFileName] = useState("")
@@ -103,18 +102,15 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
   }, [apiKey])
 
   useEffect(() => {
-    fetch(`${getBackendUrl()}/v1/skills`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.skills) setAvailableSkills(data.skills)
-        setAgentReady(true)
-      })
-      .catch(() => {
-        setAgentReady(false)
-      })
-
-    // Skills inject silently via skill-resolver — do not seed visible assistants
-  }, [])
+    let current = true
+    setAgentStatus("checking")
+    checkAgent().then(status => {
+      if (current) setAgentStatus(status)
+    })
+    return () => {
+      current = false
+    }
+  }, [attempt])
 
   return (
     <CopilotContext.Provider
@@ -195,14 +191,13 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
         setReviewError,
         showCanvas,
         setShowCanvas,
-        availableSkills,
-        setAvailableSkills,
         detectedSkill,
         setDetectedSkill,
         agentSystemPrompt,
         setAgentSystemPrompt,
-        agentReady,
-        setAgentReady,
+        agentReady: agentStatus === "ready" || agentStatus === "partial",
+        agentStatus,
+        refreshAgent: () => setAttempt(n => n + 1),
         apiKey,
         setApiKey,
         uploadedFileContent,

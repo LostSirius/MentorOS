@@ -31,11 +31,13 @@ export async function fetchSkillSystemPrompt(
     if (apiKey) headers["X-API-Key"] = apiKey
     const res = await fetch(`${getBackendUrl()}/v1/skills/${skillId}`, {
       headers,
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout?.(5000)
     })
     if (!res.ok) return ""
     const data = await res.json()
-    return (data.system_prompt as string) || ""
+    if (data.content === "") return ""
+    return typeof data.system_prompt === "string" ? data.system_prompt : ""
   } catch {
     return ""
   }
@@ -99,39 +101,33 @@ export async function detectAndResolveSkill(
       method: "POST",
       headers,
       body: JSON.stringify({ messages }),
-      cache: "no-store"
+      cache: "no-store",
+      signal: AbortSignal.timeout?.(5000)
     })
-    if (!res.ok) {
-      if (localHint) {
-        const systemPrompt = await fetchSkillSystemPrompt(localHint, apiKey)
+    if (res.ok) {
+      const data = await res.json()
+      // A negative detection also returns a generic prompt. It must not
+      // override the frontend's more specific multilingual intent match.
+      if (data.detected && data.skill?.id) {
+        const skillId = data.skill.id
+        const systemPrompt =
+          typeof data.system_prompt === "string" && data.system_prompt
+            ? data.system_prompt
+            : await fetchSkillSystemPrompt(skillId, apiKey)
         return {
           systemPrompt,
-          canvasMode: null,
-          skillId: localHint
+          canvasMode: data.skill.canvas_mode || null,
+          skillId
         }
       }
-      return { systemPrompt: "", canvasMode: null, skillId: null }
-    }
-    const data = await res.json()
-    const detectedId = data.detected ? data.skill?.id || null : null
-    const skillId = detectedId || localHint
-    if (!skillId) {
-      return { systemPrompt: "", canvasMode: null, skillId: null }
-    }
-    const systemPrompt =
-      (data.system_prompt as string) ||
-      (await fetchSkillSystemPrompt(skillId, apiKey))
-    return {
-      systemPrompt,
-      canvasMode: data.skill?.canvas_mode || null,
-      skillId
     }
   } catch {
-    if (localHint) {
-      const systemPrompt = await fetchSkillSystemPrompt(localHint, apiKey)
-      return { systemPrompt, canvasMode: null, skillId: localHint }
-    }
-    return { systemPrompt: "", canvasMode: null, skillId: null }
+    // The catalog endpoint may still work when detection is unavailable.
+  }
+  return {
+    systemPrompt: await fetchSkillSystemPrompt(localHint, apiKey),
+    canvasMode: null,
+    skillId: localHint || null
   }
 }
 

@@ -125,6 +125,15 @@
       "title": "设置",
       "tabAccount": "账户",
       "tabKeys": "API 密钥",
+      "agent": {
+        "title": "科研助手",
+        "checking": "正在检查后端连接…",
+        "ready": "已连接，科研工具可用。",
+        "partial": "部分工具缺失，请检查后端的 SKILLS_DIR 配置。",
+        "empty": "已连接，但未加载任何工具。请检查 SKILLS_DIR 并重启后端。",
+        "unavailable": "无法加载工具，请启动后端并检查连接地址。",
+        "retry": "重新检查"
+      },
       "keysIntro": "此处密钥供右侧聊天与全部科研模块使用（文献、Idea、撰写、审稿等）。保存后请在聊天顶栏选择对应模型。",
       "keysEnvHint": "标注「env 默认」表示 .env.local 已有密钥。留空则用默认；填写并保存可覆盖。",
       "envDefault": "env 默认",

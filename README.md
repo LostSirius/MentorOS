@@ -1,15 +1,10 @@
 <p align="center">
-  <img src="src/frontend/public/logo-readme.png" width="760" alt="MentorOS" />
+  <img src="src/frontend/public/logo-readme.png" width="420" alt="MentorOS" />
 </p>
 
-<p align="center">
-  <strong>人机协同导师工作台 · Human-in-the-loop Research Co-Supervisor</strong>
-</p>
+# MentorOS · 科研工作台
 
-<p align="center">
-  将文献、研究构思、实验、写作、图表、审稿与润色组织成一条<br />
-  <strong>可追溯、可中断、有人类最终把关</strong>的科研工作流。
-</p>
+用同一个工作区整理文献、设计实验、撰写和审阅论文。你可以在不同阶段切换，保存手头的材料，在总览里检查还缺哪些证据。界面支持中英文，数据默认保存在本机。使用外部模型或文献检索时，相关请求会发送到所选服务。
 
 <p align="center">
   <a href="https://github.com/LostSirius/MentorOS/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/LostSirius/MentorOS/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status" /></a>
@@ -22,91 +17,31 @@
 </p>
 
 <p align="center">
-  <a href="#项目概述">项目概述</a> ·
-  <a href="#快速开始">快速开始</a> ·
+  <a href="#快速开始">安装与本地自检</a> ·
+  <a href="#八大研究模块">八个研究模块</a> ·
   <a href="#系统架构">系统架构</a> ·
-  <a href="#english">English</a> ·
-  <a href="docs/distill/README.md">开发文档</a>
+  <a href="docs/distill/README.md">开发文档</a> ·
+  <a href="#english">English</a>
 </p>
+
+[![文献调研页面，演示输入多模态检索增强生成、限定检索范围并选择 12 篇文献](docs/images/literature-workspace.png)](docs/images/literature-workspace.png)
+
+## 第一次打开工作台
+
+1. 完成[安装与本地自检](#快速开始)并启动前后端。可以先不填模型密钥。
+2. 在 **文献** 输入“多模态检索增强生成”，选择 12 篇，查看页面识别出的中英文关键词。
+3. 切到 **总览** 查看尚缺的研究材料，再回到 **文献**。输入的主题会保留。需要生成内容时，再配置模型并启动调研。
 
 > [!IMPORTANT]
-> MentorOS 是科研辅助工具，不替代研究者的事实核验、学术判断与责任。MentorOS 原创部分采用 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)：允许个人学习、研究、教学与非营利科研，**禁止商业使用**；第三方组件按各自许可证执行。
-
----
-
-<p align="center"><b>随模型切换的桌宠学伴</b></p>
-
-<table align="center">
-  <tr>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/gpt/idle.svg" width="96" alt="GPT pet" /><br />
-      <sub><b>GPT</b></sub>
-    </td>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/gemini/idle.svg" width="96" alt="Gemini pet" /><br />
-      <sub><b>Gemini</b></sub>
-    </td>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/grok/idle.svg" width="96" alt="Grok pet" /><br />
-      <sub><b>Grok</b></sub>
-    </td>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/deepseek/idle.svg" width="96" alt="DeepSeek pet" /><br />
-      <sub><b>DeepSeek</b></sub>
-    </td>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/qwen/idle.svg" width="96" alt="Qwen pet" /><br />
-      <sub><b>Qwen</b></sub>
-    </td>
-    <td align="center" width="16%">
-      <img src="src/frontend/public/pets/qpack/claude/idle.svg" width="96" alt="Claude pet" /><br />
-      <sub><b>Claude</b></sub>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <sub>运行时资源：<code>src/frontend/public/pets/qpack/</code> · 设计源：<code>assets/desktop-pet/</code></sub>
-</p>
-
----
-
-## 目录
-
-- [项目概述](#项目概述)
-- [八大研究模块](#八大研究模块)
-- [系统架构](#系统架构)
-- [核心能力](#核心能力)
-- [技术栈](#技术栈)
-- [项目结构](#项目结构)
-- [快速开始](#快速开始)
-- [Agent 技能](#agent-技能)
-- [蒸馏文档](#蒸馏文档)
-- [English](#english)
-- [参与贡献](#参与贡献)
-- [许可证](#许可证)
-
----
+> 研究者需要自行核对原文、数据与引用。MentorOS 原创部分采用 [PolyForm Noncommercial 1.0.0](LICENSE)，限非商业使用。第三方组件沿用[各自的许可](docs/THIRD_PARTY_NOTICES.md)。
 
 ## 项目概述
 
-大多数 AI 科研工具停留在单轮聊天：过程散落、阶段成果难以交接，引用和数字也缺少约束。MentorOS 把「协同导师」做成结构化工作台，让 Agent 在明确的研究阶段、证据规则和人工确认点内协作。
-
-| 设计原则 | MentorOS 的做法 |
-| :--- | :--- |
-| 🧑‍🏫 **Co-Supervisor** | 根据意图静默注入学术技能；不把产品做成技能商店 |
-| 🧭 **阶段化工作流** | 左侧模块导航与 Archive、中间研究画布、右侧 Agent 对话共享上下文 |
-| 📦 **结构化交接** | 模块间通过 [`handoff.ts`](docs/distill/schemas/handoff.ts) 传递可验证的数据包 |
-| 🛡️ **科研完整性** | 人在回路、证据纪律、致命缺陷检查，以及 `BLOCK / WARN` 门禁 |
-
-> [!NOTE]
-> [`docs/distill/`](docs/distill/README.md) 是八个研究模块的实现真源；README 负责产品导航，不替代模块规范。
-
----
+左侧选择研究模块或打开存档，中间整理材料，右侧可与助手讨论当前任务。模块通过[结构化交接记录](docs/distill/schemas/handoff.ts)传递材料。涉及来源、数据和结论时，工作台会提示待核对的内容。开发者可在[模块规范](docs/distill/README.md)查看各阶段的输入与输出。
 
 ## 八大研究模块
 
-默认进入 **文献**。后半段：撰写 → 图表 → 审稿 → **润色**。
+默认从 **文献** 开始。可随时返回 **总览** 检查进度。
 
 | 模块 | 核心产出 | 下一步 |
 | :--- | :--- | :--- |
@@ -152,6 +87,46 @@ flowchart LR
 
 ---
 
+<details>
+<summary>查看随模型切换的桌宠</summary>
+
+<p align="center"><b>随模型切换的桌宠学伴</b></p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/gpt/idle.svg" width="96" alt="GPT pet" /><br />
+      <sub><b>GPT</b></sub>
+    </td>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/gemini/idle.svg" width="96" alt="Gemini pet" /><br />
+      <sub><b>Gemini</b></sub>
+    </td>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/grok/idle.svg" width="96" alt="Grok pet" /><br />
+      <sub><b>Grok</b></sub>
+    </td>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/deepseek/idle.svg" width="96" alt="DeepSeek pet" /><br />
+      <sub><b>DeepSeek</b></sub>
+    </td>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/qwen/idle.svg" width="96" alt="Qwen pet" /><br />
+      <sub><b>Qwen</b></sub>
+    </td>
+    <td align="center" width="16%">
+      <img src="src/frontend/public/pets/qpack/claude/idle.svg" width="96" alt="Claude pet" /><br />
+      <sub><b>Claude</b></sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <sub>运行时资源：<code>src/frontend/public/pets/qpack/</code> · 设计源：<code>assets/desktop-pet/</code></sub>
+</p>
+
+</details>
+
 ## 技术栈
 
 | 层 | 技术 |
@@ -185,7 +160,7 @@ MentorOS/
 
 ## 快速开始
 
-**环境：** Node.js 20 · Python ≥ 3.10 · 至少一个 LLM API Key（或 Ollama）
+使用 Node.js 20 和 Python 3.10 及以上版本。首次安装后可以先在本机验证科研助手，生成内容时再配置模型密钥或 Ollama。
 
 ### 1. 获取项目
 
@@ -194,7 +169,21 @@ git clone https://github.com/LostSirius/MentorOS.git
 cd MentorOS
 ```
 
-### 2. 配置密钥
+### 2. 安装依赖并验证本地连接
+
+建议先激活 Python 虚拟环境。从仓库根目录运行以下命令。
+
+```bash
+python -m pip install -r src/backend/requirements.txt
+npm ci --prefix src/frontend
+python scripts/check_agent.py
+```
+
+看到 `PASS · 14 procedures` 表示前端能读取全部内置流程，并通过了聊天意图识别、画布组合和中文回退测试。检查会临时启动仅本机可访问的 FastAPI 服务，结束后自动关闭。它使用随仓库提供的文件，无需密钥，也不会调用模型服务。
+
+### 3. 配置模型
+
+首次运行时可以从示例创建配置文件。如果已有 `.env.local`，请保留原文件，跳过复制命令。
 
 ```bash
 cd src/frontend
@@ -209,25 +198,25 @@ cd ../..
 
 升级旧版本时，如果 `.env.local` 中的 `SUPERVISOR_SKILLS_BACKEND_URL` 和 `NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL` 仍指向 `:6000`，请将两项改为 `http://127.0.0.1:8000` 后重启前后端。浏览器和 Node.js 的 `fetch` 会拒绝访问 6000 端口。自定义端口时，在 `src/backend/.env` 设置 `PORT`，并同步更新前端的两项地址。
 
-### 3. 启动后端
+### 4. 启动后端
 
 ```bash
 cd src/backend
-python -m pip install -r requirements.txt
 python main.py          # http://127.0.0.1:8000
 ```
 
-### 4. 启动前端
+### 5. 启动前端
 
 在仓库根目录打开第二个终端，执行以下命令。
 
 ```bash
 cd src/frontend
-npm ci
 npm run dev             # http://localhost:3000
 ```
 
 在浏览器打开 **[http://localhost:3000](http://localhost:3000)**。Windows 也可以在仓库根目录执行 `.\scripts\dev.ps1`。
+
+在 **设置 → API 密钥 → 科研助手** 查看实际连接状态。若先启动了前端，等后端启动后点击「重新检查」即可恢复连接。此处只检查科研工具的加载情况，模型服务需另行配置。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -242,7 +231,8 @@ npm run dev             # http://localhost:3000
 
 - `:3000` 已被占用：关闭旧的 `next dev` 进程后重启。
 - 出现 `vendor-chunks` 缺失：停止前端，删除 `src/frontend/.next`，再运行 `npm run dev`。
-- Agent 技能不可用时，打开 [技能列表](http://127.0.0.1:8000/v1/skills)，确认服务可访问且所需条目的 `available` 为 `true`。此检查无需模型密钥。
+- 提示「无法加载工具」时，打开[默认后端的工具列表](http://127.0.0.1:8000/v1/skills)。如果无法访问，请核对后端是否启动及两端的端口配置。
+- 已连接但工具缺失时，检查 `src/backend/.env` 中的 `SKILLS_DIR`。留空可使用内置目录。修改后重启后端，再点击「重新检查」。
 - 部署后更换模型服务地址或模型名称时，重启前端服务即可重新读取服务端环境变量。`NEXT_PUBLIC_*` 变量会写入浏览器端代码，调整后需要重新构建。
 
 </details>

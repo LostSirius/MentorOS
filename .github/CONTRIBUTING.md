@@ -16,17 +16,26 @@ Thank you for helping improve MentorOS. This repository follows a **research-wor
 
 ## Development setup
 
-**Prerequisites:** Node.js 20.x, Python ≥ 3.10, an LLM API key (and/or Ollama).
+Use Node.js 20.x and Python ≥ 3.10. Model generation requires an API key or Ollama.
+Run the following from the repository root to check the integration without a model.
+
+```bash
+python -m pip install -r src/backend/requirements.txt
+npm ci --prefix src/frontend
+python scripts/check_agent.py
+```
+
+The check starts FastAPI on a temporary loopback port and runs the actual frontend
+resolver against the bundled procedures. It exercises chat detection, canvas
+composition and multilingual fallback, then stops the server.
 
 ```bash
 # backend
 cd src/backend
-python -m pip install -r requirements.txt
 python main.py          # http://127.0.0.1:8000
 
 # frontend (second terminal)
 cd src/frontend
-npm ci
 cp .env.local.example .env.local
 npm run dev             # http://localhost:3000
 ```

@@ -127,16 +127,9 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 def load_skill(skill_dir_name: str) -> str:
     """Load the SKILL.md for a given skill directory."""
-    if not SKILLS_DIR.exists():
-        return ""
     skill_file = SKILLS_DIR / skill_dir_name / "SKILL.md"
-    if skill_file.exists():
+    if skill_file.is_file():
         return skill_file.read_text(encoding="utf-8")
-    for subdir in SKILLS_DIR.iterdir():
-        if subdir.is_dir() and subdir.name == skill_dir_name:
-            sf = subdir / "SKILL.md"
-            if sf.exists():
-                return sf.read_text(encoding="utf-8")
     return ""
 
 
@@ -381,7 +374,7 @@ def list_skills():
             "description": meta["description"],
             "icon": meta["icon"],
             "canvas_mode": meta["canvas_mode"],
-            "available": skill_file.exists() if SKILLS_DIR.exists() else False,
+            "available": skill_file.is_file() and skill_file.stat().st_size > 0,
         })
     return {"skills": skills}
 
@@ -413,7 +406,7 @@ def agent_detect(req: AgentDetectRequest):
     system_prompt = build_system_prompt(skill_dir)
 
     skill_meta = None
-    if skill_dir and skill_dir in SKILL_METADATA:
+    if skill_dir in SKILL_METADATA and system_prompt != DEFAULT_SYSTEM_PROMPT:
         meta = SKILL_METADATA[skill_dir]
         skill_meta = {
             "id": skill_dir,
@@ -424,7 +417,7 @@ def agent_detect(req: AgentDetectRequest):
         }
 
     return {
-        "detected": skill_dir != "",
+        "detected": skill_meta is not None,
         "skill": skill_meta,
         "system_prompt": system_prompt,
     }

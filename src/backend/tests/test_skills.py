@@ -1,6 +1,7 @@
 """Check local startup defaults without connecting to an LLM provider."""
 
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +17,21 @@ with patch.dict(os.environ, SAMPLE_ENV), patch("dotenv.load_dotenv"):
 
 
 class LocalSkillsTest(unittest.TestCase):
+    def test_empty_skill_does_not_report_a_match(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(main, "SKILLS_DIR", Path(temp)):
+            folder = Path(temp) / "literature-review"
+            folder.mkdir()
+            (folder / "SKILL.md").touch()
+            with TestClient(main.app) as client:
+                skills = client.get("/v1/skills").json()["skills"]
+                self.assertFalse(any(s["available"] for s in skills))
+                result = client.post(
+                    "/v1/agent/detect",
+                    json={"messages": [{"role": "user", "content": "文献综述"}]},
+                ).json()
+                self.assertFalse(result["detected"])
+                self.assertIsNone(result["skill"])
+
     def test_examples_match_local_server(self):
         frontend = dotenv_values(BACKEND.parent / "frontend" / ".env.local.example")
         url = f"http://127.0.0.1:{main.DEFAULT_PORT}"

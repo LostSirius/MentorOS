@@ -66,6 +66,15 @@
       "title": "Settings",
       "tabAccount": "Account",
       "tabKeys": "API Keys",
+      "agent": {
+        "title": "Research assistant",
+        "checking": "Checking the backend connection…",
+        "ready": "Connected. Research tools are available.",
+        "partial": "Some tools are missing. Check the backend SKILLS_DIR setting.",
+        "empty": "Connected, but no tools loaded. Check SKILLS_DIR and restart the backend.",
+        "unavailable": "Cannot load tools. Start the backend and check its URL.",
+        "retry": "Check again"
+      },
       "keysIntro": "Keys here power chat and all research modules (Literature, Idea, Writing, Review…). Pick the matching model in the chat header after saving.",
       "keysEnvHint": "Badge “env default” means .env.local already has a key. Leave blank to use it, or enter a value to override.",
       "envDefault": "env default",
