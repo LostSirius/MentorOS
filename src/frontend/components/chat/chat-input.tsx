@@ -81,14 +81,21 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    setTimeout(() => {
-      handleFocusChatInput()
-    }, 200) // FIX: hacky
-  }, [selectedPreset, selectedAssistant])
+    if (window.matchMedia?.("(pointer: coarse)").matches) return
+    const timer = window.setTimeout(handleFocusChatInput, 200)
+    return () => window.clearTimeout(timer)
+  }, [selectedPreset, selectedAssistant, handleFocusChatInput])
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (!isTyping && event.key === "Enter" && !event.shiftKey) {
+    if (
+      isTyping ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    )
+      return
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
+      if (isGenerating || !userInput.trim()) return
       setIsPromptPickerOpen(false)
       handleSendMessage(userInput, chatMessages, false)
     }
@@ -114,17 +121,6 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
       }
     }
 
-    if (event.key === "ArrowUp" && event.shiftKey && event.ctrlKey) {
-      event.preventDefault()
-      setNewMessageContentToPreviousUserMessage()
-    }
-
-    if (event.key === "ArrowDown" && event.shiftKey && event.ctrlKey) {
-      event.preventDefault()
-      setNewMessageContentToNextUserMessage()
-    }
-
-    //use shift+ctrl+up and shift+ctrl+down to navigate through chat history
     if (event.key === "ArrowUp" && event.shiftKey && event.ctrlKey) {
       event.preventDefault()
       setNewMessageContentToPreviousUserMessage()
@@ -194,7 +190,7 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
           ))}
 
         {selectedAssistant && (
-          <div className="border-primary mx-auto flex w-fit items-center space-x-2 rounded-lg border p-1.5">
+          <div className="mx-auto flex w-fit items-center space-x-2 rounded-lg border border-primary p-1.5">
             {selectedAssistant.image_path && (
               <Image
                 className="rounded"
@@ -222,11 +218,15 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
         </div>
 
         <>
-          <IconCirclePlus
-            className="absolute bottom-[12px] left-3 cursor-pointer p-1 hover:opacity-50"
-            size={32}
+          <button
+            type="button"
+            aria-label={t("research.load.attachFile")}
+            title={t("research.load.attachFile")}
+            className="absolute bottom-2 left-2 rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/10"
             onClick={() => fileInputRef.current?.click()}
-          />
+          >
+            <IconCirclePlus aria-hidden="true" size={24} />
+          </button>
 
           {/* Hidden input to select files from device */}
           <Input
@@ -244,10 +244,9 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
 
         <TextareaAutosize
           textareaRef={chatInputRef}
-          className="ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring text-md flex w-full resize-none rounded-md border-none bg-transparent py-2 pl-14 pr-24 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-          placeholder={t(
-            `Ask anything. Type # to attach files.`
-          )}
+          className="text-md flex w-full resize-none rounded-md border-none bg-transparent py-2 pl-14 pr-24 ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label={t("research.load.message")}
+          placeholder={t("research.load.placeholder")}
           onValueChange={handleInputChange}
           value={userInput}
           minRows={1}
@@ -261,28 +260,31 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
         <div className="absolute bottom-[12px] right-3 flex items-center gap-1.5">
           <VoiceInputButton />
 
-          <div className="cursor-pointer hover:opacity-50">
-            {isGenerating ? (
-              <IconPlayerStopFilled
-                className="hover:bg-background animate-pulse rounded bg-transparent p-1"
-                onClick={handleStopMessage}
-                size={30}
-              />
-            ) : (
-              <IconSend
-                className={cn(
-                  "bg-primary text-secondary rounded p-1",
-                  !userInput && "cursor-not-allowed opacity-50"
-                )}
-                onClick={() => {
-                  if (!userInput) return
-
-                  handleSendMessage(userInput, chatMessages, false)
-                }}
-                size={30}
-              />
+          <button
+            type="button"
+            className={cn(
+              "rounded-lg p-1.5 hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50",
+              isGenerating ? "hover:bg-background" : "bg-primary text-secondary"
             )}
-          </div>
+            aria-label={t(
+              isGenerating ? "research.load.stop" : "research.load.send"
+            )}
+            title={t(
+              isGenerating ? "research.load.stop" : "research.load.send"
+            )}
+            disabled={!isGenerating && !userInput.trim()}
+            onClick={() => {
+              if (isGenerating) handleStopMessage()
+              else if (userInput.trim())
+                void handleSendMessage(userInput, chatMessages, false)
+            }}
+          >
+            {isGenerating ? (
+              <IconPlayerStopFilled aria-hidden="true" size={20} />
+            ) : (
+              <IconSend aria-hidden="true" size={20} />
+            )}
+          </button>
         </div>
       </div>
     </>

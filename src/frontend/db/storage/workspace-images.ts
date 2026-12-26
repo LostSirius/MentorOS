@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase/browser-client"
+import { v4 as uuidv4 } from "uuid"
 import { Tables } from "@/supabase/types"
 
 export const uploadWorkspaceImage = async (
@@ -13,19 +14,9 @@ export const uploadWorkspaceImage = async (
     throw new Error(`Image must be less than ${imageSizeLimit / 1000000}MB`)
   }
 
-  const currentPath = workspace.image_path
-  let filePath = `${workspace.user_id}/${workspace.id}/${Date.now()}`
+  const filePath = `${workspace.user_id}/${workspace.id}/${uuidv4()}`
 
-  if (currentPath.length > 0) {
-    const { error: deleteError } = await supabase.storage
-      .from(bucket)
-      .remove([currentPath])
-
-    if (deleteError) {
-      throw new Error("Error deleting old image")
-    }
-  }
-
+  // The server releases the previous image after the record is saved.
   const { error } = await supabase.storage
     .from(bucket)
     .upload(filePath, image, {

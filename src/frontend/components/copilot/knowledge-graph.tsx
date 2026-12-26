@@ -65,14 +65,12 @@ export const KnowledgeGraph: FC = () => {
     clientY: number
   } | null>(null)
 
+  // Physics changes positions on every frame. Only resync the text when the
+  // selection or saved label changes, never while the user is typing.
+  const selectedLabel = graphNodes.find(n => n.id === selectedNodeId)?.label ?? ""
   useEffect(() => {
-    if (!selectedNodeId) {
-      setRenameDraft("")
-      return
-    }
-    const n = graphNodes.find(x => x.id === selectedNodeId)
-    if (n) setRenameDraft(n.label)
-  }, [selectedNodeId])
+    setRenameDraft(selectedLabel)
+  }, [selectedNodeId, selectedLabel])
 
   useEffect(() => {
     setSelectedNodeId(null)
@@ -80,6 +78,7 @@ export const KnowledgeGraph: FC = () => {
 
   const runPhysics = useCallback(() => {
     setGraphNodes(prev => {
+      if (prev.length < 2 || prev.every(n => n.pinned || n.id === dragging)) return prev
       const nodes = prev.map(n => ({ ...n }))
 
       for (let i = 0; i < nodes.length; i++) {
@@ -107,9 +106,10 @@ export const KnowledgeGraph: FC = () => {
         nodes[i].y = Math.max(NODE_RADIUS, Math.min(460, nodes[i].y))
       }
 
-      return nodes
+      const moving = nodes.some((n,i) => Math.abs(n.x - prev[i].x) + Math.abs(n.y - prev[i].y) > 0.001)
+      return moving ? nodes : prev
     })
-  }, [dragging])
+  }, [dragging, setGraphNodes])
 
   useEffect(() => {
     const tick = () => {
@@ -163,7 +163,7 @@ export const KnowledgeGraph: FC = () => {
         p.map(n => (n.id === dragId ? { ...n, x: mx, y: my, vx: 0, vy: 0 } : n))
       )
     },
-    [dragging]
+    [dragging, setGraphNodes]
   )
 
   const handleMouseUp = useCallback(() => {
@@ -192,7 +192,7 @@ export const KnowledgeGraph: FC = () => {
     setDragging(null)
     setSnapTarget(null)
     setShowSnap(false)
-  }, [dragging, snapTarget, graphEdges])
+  }, [dragging, snapTarget, graphEdges, setGraphEdges])
 
   const addNode = () => {
     const label = newNodeLabel.trim() || t("New Node")

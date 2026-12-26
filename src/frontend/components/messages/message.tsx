@@ -1,4 +1,3 @@
-import { useChatHandler } from "@/components/chat/chat-hooks/use-chat-handler"
 import { ChatbotUIContext } from "@/context/context"
 import { LLM_LIST } from "@/lib/models/llm/llm-list"
 import { cn } from "@/lib/utils"
@@ -14,6 +13,7 @@ import {
   IconPencil
 } from "@tabler/icons-react"
 import Image from "next/image"
+import { useTranslation } from "react-i18next"
 import { FC, useContext, useEffect, useRef, useState } from "react"
 import { ModelIcon } from "../models/model-icon"
 import { Button } from "../ui/button"
@@ -29,7 +29,8 @@ const ICON_SIZE = 32
 interface MessageProps {
   message: Tables<"messages">
   fileItems: Tables<"file_items">[]
-  isEditing: boolean
+  editText?: string
+  onRegenerate: () => void
   isLast: boolean
   onStartEdit: (message: Tables<"messages">) => void
   onCancelEdit: () => void
@@ -39,7 +40,8 @@ interface MessageProps {
 export const Message: FC<MessageProps> = ({
   message,
   fileItems,
-  isEditing,
+  editText,
+  onRegenerate,
   isLast,
   onStartEdit,
   onCancelEdit,
@@ -49,11 +51,9 @@ export const Message: FC<MessageProps> = ({
     assistants,
     profile,
     isGenerating,
-    setIsGenerating,
     firstTokenReceived,
     availableLocalModels,
     availableOpenRouterModels,
-    chatMessages,
     selectedAssistant,
     chatImages,
     assistantImages,
@@ -62,12 +62,11 @@ export const Message: FC<MessageProps> = ({
     models
   } = useContext(ChatbotUIContext)
 
-  const { handleSendMessage } = useChatHandler()
-
   const editInputRef = useRef<HTMLTextAreaElement>(null)
 
-  const [isHovering, setIsHovering] = useState(false)
-  const [editedMessage, setEditedMessage] = useState(message.content)
+  const { t } = useTranslation()
+  const editedMessage = editText ?? message.content
+  const isEditing = editText !== undefined
 
   const [showImagePreview, setShowImagePreview] = useState(false)
   const [selectedImage, setSelectedImage] = useState<MessageImage | null>(null)
@@ -78,47 +77,46 @@ export const Message: FC<MessageProps> = ({
 
   const [viewSources, setViewSources] = useState(false)
 
-  const handleCopy = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(message.content)
-    } else {
+  const handleCopy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message.content)
+        return true
+      }
       const textArea = document.createElement("textarea")
       textArea.value = message.content
       document.body.appendChild(textArea)
-      textArea.focus()
-      textArea.select()
-      document.execCommand("copy")
-      document.body.removeChild(textArea)
+      try {
+        textArea.select()
+        return document.execCommand("copy")
+      } finally {
+        textArea.remove()
+      }
+    } catch {
+      return false
     }
   }
 
   const handleSendEdit = () => {
+    if (!editedMessage.trim() || isGenerating) return
     onSubmitEdit(editedMessage, message.sequence_number)
-    onCancelEdit()
   }
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (isEditing && event.key === "Enter" && event.metaKey) {
+    if (
+      isEditing &&
+      !event.nativeEvent.isComposing &&
+      event.key === "Enter" &&
+      (event.metaKey || event.ctrlKey)
+    ) {
+      event.preventDefault()
       handleSendEdit()
     }
   }
 
-  const handleRegenerate = async () => {
-    setIsGenerating(true)
-    await handleSendMessage(
-      editedMessage || chatMessages[chatMessages.length - 2].message.content,
-      chatMessages,
-      true
-    )
-  }
-
-  const handleStartEdit = () => {
-    onStartEdit(message)
-  }
+  const handleStartEdit = () => onStartEdit(message)
 
   useEffect(() => {
-    setEditedMessage(message.content)
-
     if (isEditing && editInputRef.current) {
       const input = editInputRef.current
       input.focus()
@@ -182,30 +180,33 @@ export const Message: FC<MessageProps> = ({
   return (
     <div
       className={cn(
-        "flex w-full justify-center transition-colors",
+        "group/message flex w-full min-w-0 shrink-0 justify-center transition-colors",
         message.role === "user" ? "" : "bg-white/[0.02]"
       )}
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
       onKeyDown={handleKeyDown}
     >
-      <div className="relative flex w-full flex-col p-4 sm:p-6">
-        <div className="absolute right-5 top-7 sm:right-0">
+      <div className="relative flex w-full min-w-0 max-w-4xl flex-col break-words p-4 sm:p-6">
+        <div
+          className={cn(
+            "absolute right-2 top-4 sm:right-4 sm:top-6",
+            !isLast &&
+              "xl:opacity-0 xl:focus-within:opacity-100 xl:group-hover/message:opacity-100"
+          )}
+        >
           <MessageActions
             onCopy={handleCopy}
             onEdit={handleStartEdit}
             isAssistant={message.role === "assistant"}
             isLast={isLast}
             isEditing={isEditing}
-            isHovering={isHovering}
-            onRegenerate={handleRegenerate}
+            onRegenerate={onRegenerate}
           />
         </div>
         <div className="space-y-3">
           {message.role === "system" ? (
             <div className="flex items-center space-x-4">
               <IconPencil
-                className="border-primary bg-primary text-secondary rounded border-DEFAULT p-1"
+                className="rounded border-DEFAULT border-primary bg-primary p-1 text-secondary"
                 size={ICON_SIZE}
               />
 
@@ -248,12 +249,12 @@ export const Message: FC<MessageProps> = ({
                 />
               ) : (
                 <IconMoodSmile
-                  className="bg-primary text-secondary border-primary rounded border-DEFAULT p-1"
+                  className="rounded border-DEFAULT border-primary bg-primary p-1 text-secondary"
                   size={ICON_SIZE}
                 />
               )}
 
-              <div className="font-semibold">
+              <div className="min-w-0 truncate pr-16 font-semibold">
                 {message.role === "assistant"
                   ? message.assistant_id
                     ? assistants.find(
@@ -262,7 +263,7 @@ export const Message: FC<MessageProps> = ({
                     : selectedAssistant
                       ? selectedAssistant?.name
                       : MODEL_DATA?.modelName
-                  : profile?.display_name ?? profile?.username}
+                  : (profile?.display_name ?? profile?.username)}
               </div>
             </div>
           )}
@@ -270,16 +271,17 @@ export const Message: FC<MessageProps> = ({
           isGenerating &&
           isLast &&
           message.role === "assistant" ? (
-            <div className="text-muted-foreground flex items-center space-x-2 py-2 text-sm">
+            <div className="flex items-center space-x-2 py-2 text-sm text-muted-foreground">
               <IconCircleFilled className="animate-pulse" size={10} />
-              <span>Thinking…</span>
+              <span>{t("research.load.thinking")}</span>
             </div>
           ) : isEditing ? (
             <TextareaAutosize
+              aria-label={t("research.load.editMessage")}
               textareaRef={editInputRef}
               className="text-md"
               value={editedMessage}
-              onValueChange={setEditedMessage}
+              onValueChange={content => onStartEdit({ ...message, content })}
               maxRows={20}
             />
           ) : (
@@ -288,7 +290,7 @@ export const Message: FC<MessageProps> = ({
         </div>
 
         {fileItems.length > 0 && (
-          <div className="border-primary mt-6 border-t pt-4 font-bold">
+          <div className="mt-6 border-t border-primary pt-4 font-bold">
             {!viewSources ? (
               <div
                 className="flex cursor-pointer items-center text-lg hover:opacity-50"
@@ -383,13 +385,20 @@ export const Message: FC<MessageProps> = ({
           })}
         </div>
         {isEditing && (
-          <div className="mt-4 flex justify-center space-x-2">
-            <Button size="sm" onClick={handleSendEdit}>
-              Save & Send
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <p className="w-full text-sm text-muted-foreground">
+              {t("research.load.editNotice")}
+            </p>
+            <Button
+              size="sm"
+              disabled={isGenerating || !editedMessage.trim()}
+              onClick={handleSendEdit}
+            >
+              {t("research.load.saveSend")}
             </Button>
 
             <Button size="sm" variant="outline" onClick={onCancelEdit}>
-              Cancel
+              {t("research.load.cancel")}
             </Button>
           </div>
         )}

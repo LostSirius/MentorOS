@@ -15,42 +15,35 @@ export const Announcements: FC<AnnouncementsProps> = () => {
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
 
   useEffect(() => {
-    // Load announcements from local storage
-    const storedAnnouncements = localStorage.getItem("announcements")
-    let parsedAnnouncements: Announcement[] = []
-
-    if (storedAnnouncements) {
-      parsedAnnouncements = JSON.parse(storedAnnouncements)
-    }
-
-    // Filter out announcements that are no longer in state
-    const validAnnouncements = announcements.filter((a: Announcement) =>
-      parsedAnnouncements.find(storedA => storedA.id === a.id)
-    )
-
-    // Add new announcements to the list
-    const newAnnouncements = announcements.filter(
-      (a: Announcement) =>
-        !parsedAnnouncements.find(storedA => storedA.id === a.id)
-    )
-
-    // Combine valid and new announcements
-    const combinedAnnouncements = [...validAnnouncements, ...newAnnouncements]
-
-    // Mark announcements as read if they are marked as read in local storage
-    const updatedAnnouncements = combinedAnnouncements.map(
-      (a: Announcement) => {
-        const storedAnnouncement = parsedAnnouncements.find(
-          (storedA: Announcement) => storedA.id === a.id
+    try {
+      const saved: unknown = JSON.parse(
+        localStorage.getItem("announcements") ?? "[]"
+      )
+      if (!Array.isArray(saved)) return
+      setAnnouncements(
+        saved.filter(
+          (item): item is Announcement =>
+            Boolean(item) &&
+            ["id", "title", "content", "link", "date"].every(
+              key => typeof item[key] === "string"
+            ) &&
+            typeof item.read === "boolean" &&
+            (!item.link || /^https?:\/\//i.test(item.link))
         )
-        return storedAnnouncement?.read ? { ...a, read: true } : a
-      }
-    )
-
-    // Update state and local storage
-    setAnnouncements(updatedAnnouncements)
-    localStorage.setItem("announcements", JSON.stringify(updatedAnnouncements))
+      )
+    } catch {
+      // An unavailable or damaged store must not overwrite the original data.
+    }
   }, [])
+
+  const save = (values: Announcement[]) => {
+    setAnnouncements(values)
+    try {
+      localStorage.setItem("announcements", JSON.stringify(values))
+    } catch {
+      // The in-memory state still works when the browser blocks storage.
+    }
+  }
 
   const unreadCount = announcements.filter(a => !a.read).length
 
@@ -59,22 +52,19 @@ export const Announcements: FC<AnnouncementsProps> = () => {
     const updatedAnnouncements = announcements.map(a =>
       a.id === id ? { ...a, read: true } : a
     )
-    setAnnouncements(updatedAnnouncements)
-    localStorage.setItem("announcements", JSON.stringify(updatedAnnouncements))
+    save(updatedAnnouncements)
   }
 
   const markAllAsRead = () => {
     // Mark all announcements as read in local storage and state
     const updatedAnnouncements = announcements.map(a => ({ ...a, read: true }))
-    setAnnouncements(updatedAnnouncements)
-    localStorage.setItem("announcements", JSON.stringify(updatedAnnouncements))
+    save(updatedAnnouncements)
   }
 
   const markAllAsUnread = () => {
     // Mark all announcements as unread in local storage and state
     const updatedAnnouncements = announcements.map(a => ({ ...a, read: false }))
-    setAnnouncements(updatedAnnouncements)
-    localStorage.setItem("announcements", JSON.stringify(updatedAnnouncements))
+    save(updatedAnnouncements)
   }
 
   return (
@@ -106,11 +96,11 @@ export const Announcements: FC<AnnouncementsProps> = () => {
                         <div className="text-sm font-medium leading-none">
                           {a.title}
                         </div>
-                        <div className="text-muted-foreground text-xs leading-snug">
+                        <div className="text-xs leading-snug text-muted-foreground">
                           {a.date}
                         </div>
                       </div>
-                      <div className="text-muted-foreground mt-3 text-sm leading-snug">
+                      <div className="mt-3 text-sm leading-snug text-muted-foreground">
                         {a.content}
                       </div>
 
@@ -124,12 +114,16 @@ export const Announcements: FC<AnnouncementsProps> = () => {
                         </Button>
 
                         {a.link && (
-                          <a href={a.link} target="_blank" rel="noreferrer">
-                            <Button className="h-[26px] text-xs" size="sm">
+                          <Button
+                            asChild
+                            className="h-[26px] text-xs"
+                            size="sm"
+                          >
+                            <a href={a.link} target="_blank" rel="noreferrer">
                               Demo{" "}
                               <IconExternalLink className="ml-1" size={14} />
-                            </Button>
-                          </a>
+                            </a>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -147,7 +141,7 @@ export const Announcements: FC<AnnouncementsProps> = () => {
                   Mark All as Read
                 </Button>
               ) : (
-                <div className="text-muted-foreground text-sm leading-snug">
+                <div className="text-sm leading-snug text-muted-foreground">
                   You are all caught up!
                   {announcements.length > 0 && (
                     <div

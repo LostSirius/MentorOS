@@ -1,11 +1,6 @@
 import { ChatbotUIContext } from "@/context/context"
 import { CopilotContext } from "@/context/copilot-context"
-import {
-  PROFILE_CONTEXT_MAX,
-  PROFILE_DISPLAY_NAME_MAX,
-  PROFILE_USERNAME_MAX,
-  PROFILE_USERNAME_MIN
-} from "@/db/limits"
+import { PROFILE_CONTEXT_MAX, PROFILE_DISPLAY_NAME_MAX } from "@/db/limits"
 import { updateProfile } from "@/db/profile"
 import { uploadProfileImage } from "@/db/storage/profile-images"
 import { exportLocalStorageAsJSON } from "@/lib/export-old-data"
@@ -14,18 +9,18 @@ import { LLM_LIST_MAP } from "@/lib/models/llm/llm-list"
 import { supabase } from "@/lib/supabase/browser-client"
 import { OpenRouterLLM } from "@/types"
 import {
-  IconCircleCheckFilled,
-  IconCircleXFilled,
   IconFileDownload,
   IconKey,
-  IconLoader2,
   IconLogout,
   IconSettings,
   IconUser
 } from "@tabler/icons-react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { FC, useCallback, useContext, useRef, useState } from "react"
+import { FC, useContext, useRef, useState } from "react"
+import { useUsernameAvailability } from "@/lib/hooks/use-username-availability"
+import type { TablesUpdate } from "@/supabase/types"
+import { UsernameInput } from "./username-input"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { SIDEBAR_ICON_SIZE } from "../sidebar/sidebar-switcher"
@@ -76,62 +71,31 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   const [showMoreProviders, setShowMoreProviders] = useState(false)
   const [showAzureAdvanced, setShowAzureAdvanced] = useState(false)
 
-  const [displayName, setDisplayName] = useState(profile?.display_name || "")
-  const [username, setUsername] = useState(profile?.username || "")
-  const [usernameAvailable, setUsernameAvailable] = useState(true)
-  const [loadingUsername, setLoadingUsername] = useState(false)
-  const [profileImageSrc, setProfileImageSrc] = useState(
-    profile?.image_url || ""
-  )
+  // Several launchers may stay mounted. Read untouched fields directly from
+  // the live profile instead of overwriting them with another sheet's defaults.
+  const [changes, setChanges] = useState<TablesUpdate<"profiles">>({})
+  const [saving, setSaving] = useState(false)
   const [profileImageFile, setProfileImageFile] = useState<File | null>(null)
-  const [profileInstructions, setProfileInstructions] = useState(
-    profile?.profile_context || ""
-  )
-
-  const [useAzureOpenai, setUseAzureOpenai] = useState(
-    profile?.use_azure_openai
-  )
-  const [openaiAPIKey, setOpenaiAPIKey] = useState(
-    profile?.openai_api_key || ""
-  )
-  const [openaiOrgID, setOpenaiOrgID] = useState(
-    profile?.openai_organization_id || ""
-  )
-  const [azureOpenaiAPIKey, setAzureOpenaiAPIKey] = useState(
-    profile?.azure_openai_api_key || ""
-  )
-  const [azureOpenaiEndpoint, setAzureOpenaiEndpoint] = useState(
-    profile?.azure_openai_endpoint || ""
-  )
-  const [azureOpenai35TurboID, setAzureOpenai35TurboID] = useState(
-    profile?.azure_openai_35_turbo_id || ""
-  )
-  const [azureOpenai45TurboID, setAzureOpenai45TurboID] = useState(
-    profile?.azure_openai_45_turbo_id || ""
-  )
-  const [azureOpenai45VisionID, setAzureOpenai45VisionID] = useState(
-    profile?.azure_openai_45_vision_id || ""
-  )
-  const [azureEmbeddingsID, setAzureEmbeddingsID] = useState(
-    profile?.azure_openai_embeddings_id || ""
-  )
-  const [anthropicAPIKey, setAnthropicAPIKey] = useState(
-    profile?.anthropic_api_key || ""
-  )
-  const [googleGeminiAPIKey, setGoogleGeminiAPIKey] = useState(
-    profile?.google_gemini_api_key || ""
-  )
-  const [mistralAPIKey, setMistralAPIKey] = useState(
-    profile?.mistral_api_key || ""
-  )
-  const [groqAPIKey, setGroqAPIKey] = useState(profile?.groq_api_key || "")
-  const [perplexityAPIKey, setPerplexityAPIKey] = useState(
-    profile?.perplexity_api_key || ""
-  )
-
-  const [openrouterAPIKey, setOpenrouterAPIKey] = useState(
-    profile?.openrouter_api_key || ""
-  )
+  const [preview, setPreview] = useState<string | null>(null)
+  const profileImageSrc = preview ?? profile?.image_url ?? ""
+  const displayName = changes.display_name ?? profile?.display_name ?? ""
+  const username = changes.username ?? profile?.username ?? ""
+  const check = useUsernameAvailability(username, profile?.username)
+  const profileInstructions =
+    changes.profile_context ?? profile?.profile_context ?? ""
+  const useAzureOpenai =
+    changes.use_azure_openai ?? profile?.use_azure_openai ?? false
+  const patch = (values: TablesUpdate<"profiles">) =>
+    setChanges(prev => ({ ...prev, ...values }))
+  const changeOpen = (open: boolean) => {
+    if (saving) return
+    if (!open) {
+      setChanges({})
+      setPreview(null)
+      setProfileImageFile(null)
+    }
+    setIsOpen(open)
+  }
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
@@ -141,43 +105,30 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   }
 
   const handleSave = async () => {
-    if (!profile) return
-    let profileImageUrl = profile.image_url
-    let profileImagePath = profile.image_path
-
-    if (profileImageFile) {
-      const { path, url } = await uploadProfileImage(profile, profileImageFile)
-      profileImageUrl = url ?? profileImageUrl
-      profileImagePath = path
+    if (!profile || saving || !check.canSave) return
+    setSaving(true)
+    let updatedProfile: typeof profile
+    try {
+      const values = { ...changes }
+      if (profileImageFile) {
+        const { path, url } = await uploadProfileImage(
+          profile,
+          profileImageFile
+        )
+        values.image_url = url ?? profile.image_url
+        values.image_path = path
+      }
+      updatedProfile = Object.keys(values).length
+        ? await updateProfile(profile.id, values)
+        : profile
+      setProfile(updatedProfile)
+    } catch {
+      toast.error(t("research.settings.saveError"))
+      return
+    } finally {
+      setSaving(false)
     }
-
-    const updatedProfile = await updateProfile(profile.id, {
-      ...profile,
-      display_name: displayName,
-      username,
-      profile_context: profileInstructions,
-      image_url: profileImageUrl,
-      image_path: profileImagePath,
-      openai_api_key: openaiAPIKey,
-      openai_organization_id: openaiOrgID,
-      anthropic_api_key: anthropicAPIKey,
-      google_gemini_api_key: googleGeminiAPIKey,
-      mistral_api_key: mistralAPIKey,
-      groq_api_key: groqAPIKey,
-      perplexity_api_key: perplexityAPIKey,
-      use_azure_openai: useAzureOpenai,
-      azure_openai_api_key: azureOpenaiAPIKey,
-      azure_openai_endpoint: azureOpenaiEndpoint,
-      azure_openai_35_turbo_id: azureOpenai35TurboID,
-      azure_openai_45_turbo_id: azureOpenai45TurboID,
-      azure_openai_45_vision_id: azureOpenai45VisionID,
-      azure_openai_embeddings_id: azureEmbeddingsID,
-      openrouter_api_key: openrouterAPIKey
-    })
-
-    setProfile(updatedProfile)
-    setProfileImageFile(null)
-
+    changeOpen(false)
     toast.success(t("research.settings.saved"))
 
     const providers = [
@@ -191,7 +142,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
       "openrouter"
     ]
 
-    providers.forEach(async provider => {
+    for (const provider of providers) {
       let providerKey: keyof typeof profile
 
       if (provider === "google") {
@@ -211,7 +162,10 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
         if (provider === "openrouter") {
           if (hasApiKey && availableOpenRouterModels.length === 0) {
             const openrouterModels: OpenRouterLLM[] =
-              await fetchOpenRouterModels()
+              await fetchOpenRouterModels().catch(() => {
+                toast.error(t("research.settings.modelsError"))
+                return []
+              })
             setAvailableOpenRouterModels(prev => {
               const newModels = openrouterModels.filter(
                 model =>
@@ -219,7 +173,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               )
               return [...prev, ...newModels]
             })
-          } else {
+          } else if (!hasApiKey) {
             setAvailableOpenRouterModels([])
           }
         } else {
@@ -238,71 +192,17 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
           }
         }
       }
-    })
-
-    setIsOpen(false)
-  }
-
-  const debounce = (func: (...args: any[]) => void, wait: number) => {
-    let timeout: NodeJS.Timeout | null
-
-    return (...args: any[]) => {
-      const later = () => {
-        if (timeout) clearTimeout(timeout)
-        func(...args)
-      }
-
-      if (timeout) clearTimeout(timeout)
-      timeout = setTimeout(later, wait)
     }
   }
 
-  const checkUsernameAvailability = useCallback(
-    debounce(async (username: string) => {
-      if (!username) return
-
-      if (username.length < PROFILE_USERNAME_MIN) {
-        setUsernameAvailable(false)
-        return
-      }
-
-      if (username.length > PROFILE_USERNAME_MAX) {
-        setUsernameAvailable(false)
-        return
-      }
-
-      const usernameRegex = /^[a-zA-Z0-9_]+$/
-      if (!usernameRegex.test(username)) {
-        setUsernameAvailable(false)
-        toast.error(
-          "Username must be letters, numbers, or underscores only - no other characters or spacing allowed."
-        )
-        return
-      }
-
-      setLoadingUsername(true)
-
-      const response = await fetch(`/api/username/available`, {
-        method: "POST",
-        body: JSON.stringify({ username })
-      })
-
-      const data = await response.json()
-      const isAvailable = data.isAvailable
-
-      setUsernameAvailable(isAvailable)
-
-      if (username === profile?.username) {
-        setUsernameAvailable(true)
-      }
-
-      setLoadingUsername(false)
-    }, 500),
-    []
-  )
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+    if (
+      e.key === "Enter" &&
+      !e.nativeEvent.isComposing &&
+      e.target instanceof HTMLInputElement &&
+      e.target.type !== "file"
+    ) {
+      e.preventDefault()
       buttonRef.current?.click()
     }
   }
@@ -327,6 +227,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
         type="button"
         size="icon"
         variant="ghost"
+        aria-label={apiKeysLabel}
         title={apiKeysLabel}
         className="size-8 text-gray-500 hover:text-gray-800 dark:text-white/50 dark:hover:text-white/80"
       >
@@ -335,7 +236,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
     ) : profile?.image_url ? (
       <Image
         className="mt-2 size-[34px] cursor-pointer rounded hover:opacity-50"
-        src={profile.image_url + "?" + new Date().getTime()}
+        src={profile.image_url}
         height={34}
         width={34}
         alt={"Image"}
@@ -349,8 +250,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   const renderKeyInput = (
     label: string,
     envFlag: unknown,
-    value: string,
-    onChange: (v: string) => void,
+    field: keyof TablesUpdate<"profiles">,
     placeholder?: string,
     inputType: "password" | "text" = "password"
   ) => {
@@ -371,8 +271,9 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               : placeholder || label
           }
           type={inputType}
-          value={value}
-          onChange={e => onChange(e.target.value)}
+          aria-label={label}
+          value={String(changes[field] ?? profile?.[field] ?? "")}
+          onChange={e => patch({ [field]: e.target.value })}
           autoComplete="off"
         />
         {envFlag ? (
@@ -386,7 +287,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
 
   if (!profile) {
     return (
-      <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <Sheet open={isOpen} onOpenChange={changeOpen}>
         <SheetTrigger asChild>{trigger}</SheetTrigger>
         <SheetContent className="flex flex-col" side="left">
           <SheetHeader>
@@ -404,7 +305,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   }
 
   return (
-    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+    <Sheet open={isOpen} onOpenChange={changeOpen}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
 
       <SheetContent
@@ -424,7 +325,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                 onClick={handleSignOut}
               >
                 <IconLogout className="mr-1" size={16} />
-                Logout
+                {t("research.settings.logout")}
               </Button>
             </SheetTitle>
           </SheetHeader>
@@ -476,26 +377,22 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                 {renderKeyInput(
                   "Google Gemini API Key",
                   envKeyMap["google"],
-                  googleGeminiAPIKey,
-                  setGoogleGeminiAPIKey
+                  "google_gemini_api_key"
                 )}
                 {renderKeyInput(
                   "OpenAI API Key",
                   envKeyMap["openai"] && !useAzureOpenai,
-                  openaiAPIKey,
-                  setOpenaiAPIKey
+                  "openai_api_key"
                 )}
                 {renderKeyInput(
                   "Anthropic API Key",
                   envKeyMap["anthropic"],
-                  anthropicAPIKey,
-                  setAnthropicAPIKey
+                  "anthropic_api_key"
                 )}
                 {renderKeyInput(
                   "OpenRouter API Key",
                   envKeyMap["openrouter"],
-                  openrouterAPIKey,
-                  setOpenrouterAPIKey
+                  "openrouter_api_key"
                 )}
               </div>
 
@@ -513,26 +410,22 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                     {renderKeyInput(
                       "Mistral API Key",
                       envKeyMap["mistral"],
-                      mistralAPIKey,
-                      setMistralAPIKey
+                      "mistral_api_key"
                     )}
                     {renderKeyInput(
                       "Groq API Key",
                       envKeyMap["groq"],
-                      groqAPIKey,
-                      setGroqAPIKey
+                      "groq_api_key"
                     )}
                     {renderKeyInput(
                       "Perplexity API Key",
                       envKeyMap["perplexity"],
-                      perplexityAPIKey,
-                      setPerplexityAPIKey
+                      "perplexity_api_key"
                     )}
                     {renderKeyInput(
                       "OpenAI Organization ID (optional)",
                       envKeyMap["openai_organization_id"] && !useAzureOpenai,
-                      openaiOrgID,
-                      setOpenaiOrgID,
+                      "openai_organization_id",
                       "org-..."
                     )}
                   </div>
@@ -555,7 +448,9 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                       size="sm"
                       variant="outline"
                       className="h-8 text-[11px]"
-                      onClick={() => setUseAzureOpenai(!useAzureOpenai)}
+                      onClick={() =>
+                        patch({ use_azure_openai: !useAzureOpenai })
+                      }
                     >
                       {useAzureOpenai
                         ? "Switch to standard OpenAI"
@@ -566,46 +461,40 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                         {renderKeyInput(
                           "Azure OpenAI API Key",
                           envKeyMap["azure"],
-                          azureOpenaiAPIKey,
-                          setAzureOpenaiAPIKey
+                          "azure_openai_api_key"
                         )}
                         {renderKeyInput(
                           "Azure Endpoint",
                           envKeyMap["azure_openai_endpoint"],
-                          azureOpenaiEndpoint,
-                          setAzureOpenaiEndpoint,
+                          "azure_openai_endpoint",
                           "https://your-endpoint.openai.azure.com",
                           "text"
                         )}
                         {renderKeyInput(
                           "GPT-3.5 Turbo deployment",
                           envKeyMap["azure_gpt_35_turbo_name"],
-                          azureOpenai35TurboID,
-                          setAzureOpenai35TurboID,
+                          "azure_openai_35_turbo_id",
                           undefined,
                           "text"
                         )}
                         {renderKeyInput(
                           "GPT-4 Turbo deployment",
                           envKeyMap["azure_gpt_45_turbo_name"],
-                          azureOpenai45TurboID,
-                          setAzureOpenai45TurboID,
+                          "azure_openai_45_turbo_id",
                           undefined,
                           "text"
                         )}
                         {renderKeyInput(
                           "GPT-4 Vision deployment",
                           envKeyMap["azure_gpt_45_vision_name"],
-                          azureOpenai45VisionID,
-                          setAzureOpenai45VisionID,
+                          "azure_openai_45_vision_id",
                           undefined,
                           "text"
                         )}
                         {renderKeyInput(
                           "Embeddings deployment",
                           envKeyMap["azure_embeddings_name"],
-                          azureEmbeddingsID,
-                          setAzureEmbeddingsID,
+                          "azure_openai_embeddings_id",
                           undefined,
                           "text"
                         )}
@@ -622,79 +511,45 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
             </TabsContent>
 
             <TabsContent className="mt-4 space-y-4" value="profile">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <Label>Username</Label>
-                  <div className="text-xs">
-                    {username !== profile.username ? (
-                      usernameAvailable ? (
-                        <div className="text-green-500">AVAILABLE</div>
-                      ) : (
-                        <div className="text-red-500">UNAVAILABLE</div>
-                      )
-                    ) : null}
-                  </div>
-                </div>
-                <div className="relative">
-                  <Input
-                    className="pr-10"
-                    placeholder="Username..."
-                    value={username}
-                    onChange={e => {
-                      setUsername(e.target.value)
-                      checkUsernameAvailability(e.target.value)
-                    }}
-                    minLength={PROFILE_USERNAME_MIN}
-                    maxLength={PROFILE_USERNAME_MAX}
-                  />
-                  {username !== profile.username ? (
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                      {loadingUsername ? (
-                        <IconLoader2 className="animate-spin" />
-                      ) : usernameAvailable ? (
-                        <IconCircleCheckFilled className="text-green-500" />
-                      ) : (
-                        <IconCircleXFilled className="text-red-500" />
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-                <LimitDisplay
-                  used={username.length}
-                  limit={PROFILE_USERNAME_MAX}
-                />
-              </div>
+              <UsernameInput
+                username={username}
+                check={check}
+                onChange={username => patch({ username })}
+              />
 
               <div className="space-y-1">
-                <Label>Profile Image</Label>
+                <Label>{t("research.settings.picture")}</Label>
                 <ImagePicker
                   src={profileImageSrc}
                   image={profileImageFile}
                   height={50}
                   width={50}
-                  onSrcChange={setProfileImageSrc}
+                  onSrcChange={setPreview}
                   onImageChange={setProfileImageFile}
                 />
               </div>
 
               <div className="space-y-1">
-                <Label>Display Name</Label>
+                <Label>{t("research.settings.displayName")}</Label>
                 <Input
-                  placeholder="Display name..."
+                  aria-label={t("research.settings.displayName")}
+                  placeholder={t("research.settings.displayName")}
                   value={displayName}
-                  onChange={e => setDisplayName(e.target.value)}
+                  onChange={e => patch({ display_name: e.target.value })}
                   maxLength={PROFILE_DISPLAY_NAME_MAX}
                 />
               </div>
 
               <div className="space-y-1">
                 <Label className="text-sm">
-                  Optional context for the assistant
+                  {t("research.settings.context")}
                 </Label>
                 <TextareaAutosize
+                  maxLength={PROFILE_CONTEXT_MAX}
                   value={profileInstructions}
-                  onValueChange={setProfileInstructions}
-                  placeholder="What should the AI know about you? (optional)"
+                  onValueChange={profile_context => patch({ profile_context })}
+                  aria-label={t("research.settings.context")}
+                  placeholder={t("research.settings.contextHint")}
                   minRows={4}
                   maxRows={8}
                 />
@@ -711,9 +566,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
           <div className="flex items-center gap-2">
             <ThemeSwitcher />
             <WithTooltip
-              display={
-                <div>Download local MentorOS data as JSON.</div>
-              }
+              display={<div>Download local MentorOS data as JSON.</div>}
               trigger={
                 <IconFileDownload
                   className="cursor-pointer text-stone-500 hover:opacity-70"
@@ -724,10 +577,18 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
             />
           </div>
           <div className="ml-auto flex gap-2">
-            <Button variant="ghost" onClick={() => setIsOpen(false)}>
+            <Button
+              variant="ghost"
+              disabled={saving}
+              onClick={() => changeOpen(false)}
+            >
               {t("research.settings.cancel")}
             </Button>
-            <Button ref={buttonRef} onClick={handleSave}>
+            <Button
+              ref={buttonRef}
+              disabled={saving || !check.canSave}
+              onClick={handleSave}
+            >
               {t("research.settings.save")}
             </Button>
           </div>

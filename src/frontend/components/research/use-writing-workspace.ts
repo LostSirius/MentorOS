@@ -139,7 +139,8 @@ export function useWritingWorkspace(
     }
   }, [literatureReview])
 
-  const history = writingSession?.history || []
+  const snapshots = writingSession?.history
+  const history = useMemo(() => snapshots ?? [], [snapshots])
 
   useEffect(() => {
     if (!writingBundle) {

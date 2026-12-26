@@ -9,6 +9,7 @@ interface TextareaAutosizeProps {
   textareaRef?: React.RefObject<HTMLTextAreaElement>
   className?: string
 
+  "aria-label"?: string
   placeholder?: string
   minRows?: number
   maxRows?: number
@@ -24,6 +25,7 @@ export const TextareaAutosize: FC<TextareaAutosizeProps> = ({
   onValueChange,
   textareaRef,
   className,
+  "aria-label": label,
   placeholder = "",
   minRows = 1,
   maxRows = 6,
@@ -37,11 +39,12 @@ export const TextareaAutosize: FC<TextareaAutosizeProps> = ({
     <ReactTextareaAutosize
       ref={textareaRef}
       className={cn(
-        "bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full resize-none rounded-md border-2 px-3 py-2 text-sm focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        "flex w-full resize-none rounded-md border-2 bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       minRows={minRows}
       maxRows={minRows > maxRows ? minRows : maxRows}
+      aria-label={label}
       placeholder={placeholder}
       value={value}
       maxLength={maxLength}

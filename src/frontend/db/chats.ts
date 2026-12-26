@@ -1,14 +1,16 @@
 import { supabase } from "@/lib/supabase/browser-client"
-import { TablesInsert, TablesUpdate } from "@/supabase/types"
+import { Tables, TablesInsert, TablesUpdate } from "@/supabase/types"
 
 export const getChatById = async (chatId: string) => {
-  const { data: chat } = await supabase
+  const { data, error } = await supabase
     .from("chats")
-    .select("*")
+    .select("*, files (*)")
     .eq("id", chatId)
     .maybeSingle()
 
-  return chat
+  if (error) throw new Error(error.message)
+
+  return data as (Tables<"chats"> & { files: Tables<"files">[] }) | null
 }
 
 export const getChatsByWorkspaceId = async (workspaceId: string) => {

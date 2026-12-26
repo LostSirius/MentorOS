@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase/browser-client"
-import { TablesInsert, TablesUpdate } from "@/supabase/types"
+import { Tables, TablesInsert, TablesUpdate } from "@/supabase/types"
 
 export const getHomeWorkspaceByUserId = async (userId: string) => {
   const { data: homeWorkspace, error } = await supabase
@@ -17,17 +17,25 @@ export const getHomeWorkspaceByUserId = async (userId: string) => {
 }
 
 export const getWorkspaceById = async (workspaceId: string) => {
-  const { data: workspace, error } = await supabase
+  const { data, error } = await supabase
     .from("workspaces")
-    .select("*")
+    .select(
+      "*, assistants (*), collections (*), files (*), presets (*), prompts (*), tools (*), models (*)"
+    )
     .eq("id", workspaceId)
     .single()
 
-  if (!workspace) {
-    throw new Error(error.message)
-  }
+  if (!data) throw new Error(error?.message || "Workspace not found")
 
-  return workspace
+  return data as Tables<"workspaces"> & {
+    assistants: Tables<"assistants">[]
+    collections: Tables<"collections">[]
+    files: Tables<"files">[]
+    presets: Tables<"presets">[]
+    prompts: Tables<"prompts">[]
+    tools: Tables<"tools">[]
+    models: Tables<"models">[]
+  }
 }
 
 export const getWorkspacesByUserId = async (userId: string) => {

@@ -16,7 +16,7 @@ export default function HomePage() {
 
   return (
     <div className="flex size-full flex-col items-center justify-center">
-      <div className="text-muted-foreground text-sm">Entering local workspace…</div>
+      <div className="text-sm text-muted-foreground">Entering local workspace…</div>
     </div>
   )
 }

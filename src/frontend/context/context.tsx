@@ -10,7 +10,7 @@ import {
 } from "@/types"
 import { AssistantImage } from "@/types/images/assistant-image"
 import { VALID_ENV_KEYS } from "@/types/valid-keys"
-import { Dispatch, SetStateAction, createContext } from "react"
+import { Dispatch, MutableRefObject, SetStateAction, createContext } from "react"
 
 interface ChatbotUIContext {
   // PROFILE STORE
@@ -78,8 +78,9 @@ interface ChatbotUIContext {
   setChatFileItems: Dispatch<SetStateAction<Tables<"file_items">[]>>
 
   // ACTIVE CHAT STORE
-  abortController: AbortController | null
-  setAbortController: Dispatch<SetStateAction<AbortController | null>>
+  chatRequest: MutableRefObject<AbortController | null>
+  loadedChatRoute: MutableRefObject<string | null>
+  loadedWorkspace: MutableRefObject<string | null>
   firstTokenReceived: boolean
   setFirstTokenReceived: Dispatch<SetStateAction<boolean>>
   isGenerating: boolean
@@ -180,8 +181,9 @@ export const ChatbotUIContext = createContext<ChatbotUIContext>({
   setIsGenerating: () => {},
   firstTokenReceived: false,
   setFirstTokenReceived: () => {},
-  abortController: null,
-  setAbortController: () => {},
+  chatRequest: { current: null },
+  loadedChatRoute: { current: null },
+  loadedWorkspace: { current: null },
 
   // ATTACHMENTS STORE
   chatFiles: [],

@@ -43,7 +43,7 @@ import {
   IconSparkles,
   IconTrash
 } from "@tabler/icons-react"
-import { FC, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { FC, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { FigureChartPreview } from "./figure-chart-preview"
@@ -149,7 +149,12 @@ export const FiguresResearchPage: FC = () => {
   )
 
   // Keep form locals aligned when active figure changes (archive load / delete).
+  const syncedFigure = useRef<string | null>(null)
   useEffect(() => {
+    const identity = active ? JSON.stringify([active.id, active.createdAt]) : null
+    if (syncedFigure.current === identity) return
+    syncedFigure.current = identity
+    setUserNotes("")
     if (!active) return
     setType(active.type)
     setClaim(active.claim)
@@ -157,7 +162,7 @@ export const FiguresResearchPage: FC = () => {
     setDataPayload(active.dataPayload || "")
     setCodeLanguage(active.codeLanguage || "python")
     setPromptDraft(active.promptArtifact || "")
-  }, [active?.id, active?.createdAt])
+  }, [active])
 
   const patchActive = useCallback(
     (patch: Partial<FigureSpec>) => {
@@ -377,8 +382,7 @@ export const FiguresResearchPage: FC = () => {
 
       const persisted = await persistSessionFigureImage(
         data.imageUrl,
-        data.imageMime,
-        active?.imageUrl
+        data.imageMime
       )
       const base = active
         ? { ...active }

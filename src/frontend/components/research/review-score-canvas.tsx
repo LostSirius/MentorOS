@@ -52,7 +52,6 @@ function decisionBarClass(tendency?: string): string {
 export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
   const { t } = useTranslation()
   const overall = report.overall ?? 0
-  const scores = report.dimensionScores || {}
   const counts = useMemo(
     () => severityCounts(report.checklist || []),
     [report.checklist]
@@ -65,19 +64,19 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
       REVIEW_DIMENSIONS.map(dim => ({
         dim,
         label: t(DIM_LABEL_KEY[dim]),
-        score: scores[dim] ?? 0
+        score: report.dimensionScores?.[dim] ?? 0
       })),
-    [scores, t]
+    [report.dimensionScores, t]
   )
 
   const fo = report.feedbackOutline
   const readiness = report.readiness || "green"
 
   return (
-    <div className="overflow-hidden rounded-[1.5rem] border border-stone-200/90 bg-[#f7f5f1] dark:border-white/[0.07] dark:bg-[#0f1216]">
+    <div className="overflow-hidden rounded-3xl border border-stone-200/90 bg-[#f7f5f1] dark:border-white/[0.07] dark:bg-[#0f1216]">
       {/* Hero strip */}
       <div className="grid gap-0 border-b border-stone-200/80 dark:border-white/[0.06] lg:grid-cols-[200px_1fr_1fr]">
-        <div className="flex flex-col items-center justify-center gap-2 border-b border-stone-200/80 p-5 lg:border-b-0 lg:border-r dark:border-white/[0.06]">
+        <div className="flex flex-col items-center justify-center gap-2 border-b border-stone-200/80 p-5 dark:border-white/[0.06] lg:border-b-0 lg:border-r">
           <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
             {t("research.review.overall")}
           </div>
@@ -98,7 +97,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
           </div>
         </div>
 
-        <div className="border-b border-stone-200/80 p-4 lg:border-b-0 lg:border-r dark:border-white/[0.06]">
+        <div className="border-b border-stone-200/80 p-4 dark:border-white/[0.06] lg:border-b-0 lg:border-r">
           <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
             {t("research.review.decision")}
           </div>
@@ -159,7 +158,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
 
       {/* Radar + ranked weaknesses */}
       <div className="grid gap-0 border-b border-stone-200/80 dark:border-white/[0.06] lg:grid-cols-[1.1fr_1fr]">
-        <div className="border-b border-stone-200/80 p-4 lg:border-b-0 lg:border-r dark:border-white/[0.06]">
+        <div className="border-b border-stone-200/80 p-4 dark:border-white/[0.06] lg:border-b-0 lg:border-r">
           <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
             {t("research.review.dimensionRadar")}
           </div>

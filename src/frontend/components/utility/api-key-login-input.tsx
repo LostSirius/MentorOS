@@ -29,7 +29,7 @@ export function ApiKeyLoginInput() {
         value={apiKey}
         onChange={e => setApiKey(e.target.value)}
       />
-      <p className="text-muted-foreground mb-2 text-xs">
+      <p className="mb-2 text-xs text-muted-foreground">
         Leave empty to use the system default API key.
       </p>
     </>

@@ -74,6 +74,42 @@
     "hint": "拖动节点移动；靠近另一节点松开可连线。单击节点后在上方编辑文字；Shift+双击可删除。"
   },
   "research": {
+    "load": {
+      "waitForFiles": "请等附件处理完成后再发送。",
+      "indexMissing": "当前向量服务找不到可用的文件索引。请核对服务选择和附件处理结果，再重试。",
+      "retrievalError": "文件检索失败，请检查文件和向量服务。首次使用本地检索需要下载模型或提供离线缓存。",
+      "chatChanged": "这段对话已在其他页面修改。请复制草稿，刷新后再试。",
+      "editNotice": "保存成功后，这条消息后面的内容会被新回复替换。",
+      "copyError": "复制失败，请选择文字后手动复制。",
+      "thinking": "思考中…",
+      "saveSend": "保存并发送",
+      "cancel": "取消",
+      "attachFile": "添加附件",
+      "message": "消息内容",
+      "placeholder": "输入消息，按 # 添加附件",
+      "stop": "停止回复",
+      "send": "发送消息",
+      "editMessage": "编辑消息",
+      "copyMessage": "复制消息",
+      "regenerate": "重新生成",
+      "copied": "已复制",
+      "dropFile": "拖入文件以添加到聊天",
+      "researchTab": "研究区",
+      "chatTab": "聊天",
+      "module": "选择模块",
+      "hideChat": "隐藏聊天",
+      "expandChat": "展开聊天",
+      "restoreSplit": "恢复分栏",
+      "toTop": "回到第一条消息",
+      "toBottom": "跳到最新消息",
+      "sendError": "消息发送失败，请重试。",
+      "workspace": "暂时无法加载工作区。请检查本地数据库文件是否可读。如文件损坏，请先保留副本，再从备份恢复。",
+      "chat": "无法打开这段对话。请重试或新建对话。",
+      "retry": "重新加载",
+      "newChat": "新建对话",
+      "openChat": "打开聊天",
+      "closeChat": "返回工作区"
+    },
     "modules": {
       "overview": {
         "label": "论文总览",
@@ -122,6 +158,22 @@
       "settings": "设置"
     },
     "settings": {
+      "logout": "退出",
+      "picture": "头像",
+      "displayName": "显示名称",
+      "context": "助手背景信息（选填）",
+      "contextHint": "有哪些背景信息有助于助手理解你的问题？",
+      "username": {
+        "label": "用户名",
+        "invalid": "请使用 {{min}} 至 {{max}} 个英文字母、数字或下划线。",
+        "checking": "正在检查…",
+        "available": "可以使用",
+        "unavailable": "该用户名已被使用。",
+        "error": "暂时无法检查用户名。",
+        "retry": "重试"
+      },
+      "saveError": "设置保存失败，修改仍保留在当前窗口。",
+      "modelsError": "设置已保存，暂时无法刷新模型列表。",
       "title": "设置",
       "tabAccount": "账户",
       "tabKeys": "API 密钥",
@@ -154,6 +206,10 @@
       "comingBody": "该模块即将推出。你可以先使用「文献调研」，或在右侧对话中继续科研讨论。"
     },
     "archive": {
+      "confirmReplace": "切换存档将放弃未保存的修改。仍要切换吗？",
+      "conflict": "原存档已被修改或删除。已保留当前内容，点击保存可另存一份。",
+      "writeFailed": "存档写入失败。请保留当前页面，检查浏览器存储空间后再试。",
+      "storageError": "存档读写异常。请先备份浏览器中的原始数据，并检查可用空间。",
       "title": "会话存档",
       "short": "存档",
       "subtitle": "一次保存全部 8 个模块",

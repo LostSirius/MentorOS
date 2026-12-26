@@ -124,13 +124,18 @@ export const ReasoningVisualizer: FC = () => {
     if (firstTokenReceived) {
       if (intervalRef.current) clearInterval(intervalRef.current)
       setReasoningSteps(prev => prev.map(s => ({ ...s, status: "complete" })))
-      setTimeout(() => setIsReasoning(false), 800)
+      const timer = setTimeout(() => setIsReasoning(false), 800)
+      return () => clearTimeout(timer)
+    }
+    if (!isGenerating) {
+      setIsReasoning(false)
+      setReasoningSteps([])
     }
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
-  }, [isGenerating, firstTokenReceived])
+  }, [isGenerating, firstTokenReceived, toolInUse, setIsReasoning, setReasoningSteps])
 
   if (!isReasoning && reasoningSteps.length === 0) return null
 

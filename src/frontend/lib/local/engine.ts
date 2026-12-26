@@ -1,8 +1,16 @@
 import { randomUUID } from "crypto"
+import type { ChatTurn } from "@/types/chat-turn"
+import { applyChatTurn } from "./chat-turn"
+import { matchFileItems } from "./file-items"
+import { releasePreviousImages } from "./uploads"
 import { RELATION_MAP, LocalTable } from "./constants"
 import { LocalDatabase, LocalRow, readDb, writeDb } from "./store"
 
-export type QueryFilter = { column: string; value: any; op?: "eq" | "neq" | "gte" }
+export type QueryFilter = {
+  column: string
+  value: any
+  op?: "eq" | "neq" | "gte"
+}
 
 export type QueryRequest = {
   table: LocalTable
@@ -49,23 +57,44 @@ function attachRelations(
   if (!relations.length) return rows
   const tableMap = RELATION_MAP[table] || {}
 
-  return rows.map(row => {
-    const enriched = { ...row }
-    for (const rel of relations) {
-      const cfg = tableMap[rel]
-      if (!cfg) {
-        enriched[rel] = []
-        continue
-      }
-      const junctions = db[cfg.junction].filter(j => j[cfg.localKey] === row.id)
-      const foreignIds = new Set(junctions.map(j => j[cfg.foreignKey]))
-      enriched[rel] = db[cfg.foreignTable].filter(r => foreignIds.has(r.id))
+  // Resolve each junction once for the whole selection. Iterating the foreign
+  // table last preserves row order, including when a link is duplicated.
+  const result = rows.map(row => ({ ...row }))
+  for (const rel of relations) {
+    const cfg = tableMap[rel]
+    const targets = new Map<string, LocalRow[]>()
+    for (const row of result) {
+      const linked: LocalRow[] = []
+      row[rel] = linked
+      targets.set(row.id, linked)
     }
-    return enriched
-  })
+    if (!cfg || !targets.size) continue
+    const owners = new Map<string, Set<LocalRow[]>>()
+    for (const link of db[cfg.junction]) {
+      const target = targets.get(link[cfg.localKey])
+      if (!target) continue
+      const foreignId = link[cfg.foreignKey]
+      const lists = owners.get(foreignId) ?? new Set<LocalRow[]>()
+      lists.add(target)
+      owners.set(foreignId, lists)
+    }
+    for (const foreign of db[cfg.foreignTable]) {
+      owners.get(foreign.id)?.forEach(list => list.push(foreign))
+    }
+  }
+  return result
 }
 
 function runRpc(db: LocalDatabase, name: string, args: Record<string, any>) {
+  if (name === "match_file_items_local" || name === "match_file_items_openai") {
+    const provider = name === "match_file_items_local" ? "local" : "openai"
+    return matchFileItems(db, provider, args)
+  }
+  if (name === "commit_chat_turn") {
+    const result = applyChatTurn(db, args as ChatTurn)
+    if (!result.error) writeDb(db)
+    return result
+  }
   if (name === "delete_messages_including_and_after") {
     const { p_user_id, p_chat_id, p_sequence_number } = args
     db.messages = db.messages.filter(
@@ -161,10 +190,19 @@ export function executeQuery(req: QueryRequest): { data: any; error: any } {
 
     if (req.action === "update") {
       const filters = req.filters || []
+      const priorImages = new Set<string>()
       let updated: LocalRow | null = null
       db[table] = db[table].map(row => {
         const match = filters.every(f => row[f.column] === f.value)
         if (!match) return row
+        if (
+          typeof req.data?.image_path === "string" &&
+          req.data.image_path &&
+          typeof row.image_path === "string" &&
+          row.image_path.startsWith(row.user_id + "/") &&
+          row.image_path !== req.data.image_path
+        )
+          priorImages.add(row.image_path)
         updated = {
           ...row,
           ...req.data,
@@ -172,8 +210,9 @@ export function executeQuery(req: QueryRequest): { data: any; error: any } {
         }
         return updated as LocalRow
       })
-      writeDb(db)
       if (!updated) return { data: null, error: { message: "Row not found" } }
+      writeDb(db)
+      releasePreviousImages(table, db[table], priorImages, req.data?.image_path)
       return { data: updated, error: null }
     }
 

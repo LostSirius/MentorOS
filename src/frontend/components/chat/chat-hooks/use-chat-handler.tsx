@@ -1,23 +1,24 @@
+import { throwIfAborted } from "@/lib/consume-stream"
 import { ChatbotUIContext } from "@/context/context"
 import { ChatDraftContext } from "@/context/chat-draft-context"
 import { CopilotContext, CanvasMode } from "@/context/copilot-context"
 import { getAssistantCollectionsByAssistantId } from "@/db/assistant-collections"
 import { getAssistantFilesByAssistantId } from "@/db/assistant-files"
 import { getAssistantToolsByAssistantId } from "@/db/assistant-tools"
-import { updateChat } from "@/db/chats"
 import { getCollectionFilesByCollectionId } from "@/db/collection-files"
-import { deleteMessagesIncludingAndAfter } from "@/db/messages"
+import { ChatChangedError } from "@/db/messages"
 import { buildFinalMessages } from "@/lib/build-prompt"
 import { emitPetEvent } from "@/lib/desktop-pet/events"
 import { Tables } from "@/supabase/types"
 import { ChatMessage, ChatPayload, LLMID, ModelProvider } from "@/types"
 import { useRouter } from "next/navigation"
-import { useContext, useEffect, useRef } from "react"
+import { useCallback, useContext, useEffect, useRef } from "react"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 import { LLM_LIST } from "../../../lib/models/llm/llm-list"
 import {
   createTempMessages,
-  handleCreateChat,
-  handleCreateMessages,
+  saveChatTurn,
   handleHostedChat,
   handleLocalChat,
   handleRetrieval,
@@ -27,6 +28,9 @@ import {
 
 export const useChatHandler = () => {
   const router = useRouter()
+  const { t, i18n } = useTranslation()
+  const chatPath = (id: string) =>
+    (i18n.language === "zh" ? "/zh/" : "/") + id + "/chat"
 
   const {
     chatFiles,
@@ -42,8 +46,8 @@ export const useChatHandler = () => {
     setSelectedTools,
     availableLocalModels,
     availableOpenRouterModels,
-    abortController,
-    setAbortController,
+    chatRequest,
+    loadedChatRoute,
     chatSettings,
     newMessageImages,
     selectedAssistant,
@@ -66,7 +70,6 @@ export const useChatHandler = () => {
   } = useContext(ChatbotUIContext)
 
   const {
-    userInput,
     setUserInput,
     setIsPromptPickerOpen,
     setIsFilePickerOpen,
@@ -88,7 +91,12 @@ export const useChatHandler = () => {
   const chatInputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    if (!isPromptPickerOpen || !isFilePickerOpen || !isToolPickerOpen) {
+    if (
+      !isPromptPickerOpen &&
+      !isFilePickerOpen &&
+      !isToolPickerOpen &&
+      !window.matchMedia?.("(pointer: coarse)").matches
+    ) {
       chatInputRef.current?.focus()
     }
   }, [isPromptPickerOpen, isFilePickerOpen, isToolPickerOpen])
@@ -96,6 +104,9 @@ export const useChatHandler = () => {
   const handleNewChat = async () => {
     if (!selectedWorkspace) return
 
+    chatRequest.current?.abort()
+    chatRequest.current = null
+    const startingRoute = loadedChatRoute.current
     setUserInput("")
     setChatMessages([])
     setSelectedChat(null)
@@ -148,6 +159,8 @@ export const useChatHandler = () => {
         await getAssistantToolsByAssistantId(selectedAssistant.id)
       ).tools
 
+      if (loadedChatRoute.current !== startingRoute || chatRequest.current)
+        return
       setSelectedTools(assistantTools)
       setChatFiles(
         allFiles.map(file => ({
@@ -172,55 +185,48 @@ export const useChatHandler = () => {
           | "openai"
           | "local"
       })
-    } else if (selectedWorkspace) {
-      // setChatSettings({
-      //   model: (selectedWorkspace.default_model ||
-      //     "gpt-4-1106-preview") as LLMID,
-      //   prompt:
-      //     selectedWorkspace.default_prompt ||
-      //     "You are a friendly, helpful AI assistant.",
-      //   temperature: selectedWorkspace.default_temperature || 0.5,
-      //   contextLength: selectedWorkspace.default_context_length || 4096,
-      //   includeProfileContext:
-      //     selectedWorkspace.include_profile_context || true,
-      //   includeWorkspaceInstructions:
-      //     selectedWorkspace.include_workspace_instructions || true,
-      //   embeddingsProvider:
-      //     (selectedWorkspace.embeddings_provider as "openai" | "local") ||
-      //     "openai"
-      // })
     }
 
-    return router.push(`/${selectedWorkspace.id}/chat`)
+    loadedChatRoute.current = selectedWorkspace.id + "/"
+    return router.push(chatPath(selectedWorkspace.id))
   }
 
-  const handleFocusChatInput = () => {
+  const handleFocusChatInput = useCallback(() => {
     chatInputRef.current?.focus()
-  }
+  }, [])
 
   const handleStopMessage = () => {
-    if (abortController) {
-      abortController.abort()
+    if (chatRequest.current) {
+      chatRequest.current.abort()
       emitPetEvent({ type: "chat-cancelled" })
     }
   }
 
   const handleSendMessage = async (
     messageContent: string,
-    chatMessages: ChatMessage[],
-    isRegeneration: boolean
+    history: ChatMessage[],
+    isRegeneration: boolean,
+    editIndex?: number
   ) => {
-    const startingInput = messageContent
-
+    if (chatRequest.current || !messageContent.trim()) return
+    const appending = !isRegeneration && editIndex === undefined
+    const chatMessages =
+      editIndex === undefined ? history : history.slice(0, editIndex)
+    const pendingFiles = appending ? newMessageFiles : []
+    const pendingImages = appending ? newMessageImages : []
+    if (pendingFiles.some(file => file.id.startsWith("loading-"))) {
+      toast.error(t("research.load.waitForFiles"))
+      return
+    }
+    const newAbortController = new AbortController()
+    const { signal } = newAbortController
+    chatRequest.current = newAbortController
     try {
-      setUserInput("")
+      if (appending) setUserInput("")
       setIsGenerating(true)
       setIsPromptPickerOpen(false)
       setIsFilePickerOpen(false)
-      setNewMessageImages([])
-
-      const newAbortController = new AbortController()
-      setAbortController(newAbortController)
+      if (appending) setNewMessageImages([])
 
       const modelData = [
         ...models.map(model => ({
@@ -244,25 +250,29 @@ export const useChatHandler = () => {
         messageContent
       )
 
-      let currentChat = selectedChat ? { ...selectedChat } : null
-
-      const b64Images = newMessageImages.map(image => image.base64)
+      const b64Images =
+        editIndex === undefined
+          ? pendingImages.map(image => image.base64)
+          : (history[editIndex].message.image_paths ?? [])
 
       let retrievedFileItems: Tables<"file_items">[] = []
 
-      if (
-        (newMessageFiles.length > 0 || chatFiles.length > 0) &&
-        useRetrieval
-      ) {
+      if ((pendingFiles.length > 0 || chatFiles.length > 0) && useRetrieval) {
         setToolInUse("retrieval")
 
         retrievedFileItems = await handleRetrieval(
-          userInput,
-          newMessageFiles,
+          messageContent,
+          pendingFiles,
           chatFiles,
           chatSettings!.embeddingsProvider,
-          sourceCount
+          sourceCount,
+          signal,
+          status =>
+            status === 422
+              ? t("research.load.indexMissing")
+              : t("research.load.retrievalError")
         )
+        throwIfAborted(signal)
       }
 
       const { tempUserChatMessage, tempAssistantChatMessage } =
@@ -281,12 +291,10 @@ export const useChatHandler = () => {
       let agentSkillPrompt: string | undefined
       if (agentReady) {
         try {
-          const { detectAndResolveSkill } = await import(
-            "@/lib/skill-resolver"
-          )
+          const { detectAndResolveSkill } = await import("@/lib/skill-resolver")
           const detectMessages = (
             isRegeneration
-              ? [...chatMessages]
+              ? chatMessages.slice(0, -1)
               : [...chatMessages, tempUserChatMessage]
           ).map(cm => ({
             role: cm.message.role,
@@ -294,6 +302,7 @@ export const useChatHandler = () => {
           }))
 
           const detected = await detectAndResolveSkill(detectMessages, apiKey)
+          throwIfAborted(signal)
           agentSkillPrompt = detected.systemPrompt || undefined
           if (detected.systemPrompt) {
             setAgentSystemPrompt(detected.systemPrompt)
@@ -318,6 +327,7 @@ export const useChatHandler = () => {
         }
       }
 
+      throwIfAborted(signal)
       let workspaceInstr = selectedWorkspace!.instructions || ""
       if (uploadedFileContent) {
         const fileCtx = `\n\n--- Uploaded Document: ${uploadedFileName} ---\n${uploadedFileContent.slice(0, 12000)}\n--- End of Document ---`
@@ -328,7 +338,7 @@ export const useChatHandler = () => {
         chatSettings: chatSettings!,
         workspaceInstructions: workspaceInstr,
         chatMessages: isRegeneration
-          ? [...chatMessages]
+          ? chatMessages.slice(0, -1)
           : [...chatMessages, tempUserChatMessage],
         assistant: selectedChat?.assistant_id ? selectedAssistant : null,
         messageFileItems: retrievedFileItems,
@@ -349,6 +359,7 @@ export const useChatHandler = () => {
         )
 
         const response = await fetch("/api/chat/tools", {
+          signal,
           method: "POST",
           headers: {
             "Content-Type": "application/json"
@@ -360,13 +371,12 @@ export const useChatHandler = () => {
           })
         })
 
+        throwIfAborted(signal)
         setToolInUse("none")
 
         generatedText = await processResponse(
           response,
-          isRegeneration
-            ? payload.chatMessages[payload.chatMessages.length - 1]
-            : tempAssistantChatMessage,
+          tempAssistantChatMessage,
           true,
           newAbortController,
           setFirstTokenReceived,
@@ -380,9 +390,7 @@ export const useChatHandler = () => {
             profile!,
             chatSettings!,
             tempAssistantChatMessage,
-            isRegeneration,
             newAbortController,
-            setIsGenerating,
             setFirstTokenReceived,
             setChatMessages,
             setToolInUse
@@ -393,11 +401,8 @@ export const useChatHandler = () => {
             profile!,
             modelData!,
             tempAssistantChatMessage,
-            isRegeneration,
             newAbortController,
-            newMessageImages,
             chatImages,
-            setIsGenerating,
             setFirstTokenReceived,
             setChatMessages,
             setToolInUse
@@ -405,62 +410,85 @@ export const useChatHandler = () => {
         }
       }
 
-      if (!currentChat) {
-        currentChat = await handleCreateChat(
-          chatSettings!,
-          profile!,
-          selectedWorkspace!,
-          messageContent,
-          selectedAssistant!,
-          newMessageFiles,
-          setSelectedChat,
-          setChats,
-          setChatFiles
-        )
-      } else {
-        const updatedChat = await updateChat(currentChat.id, {
-          updated_at: new Date().toISOString()
-        })
-
-        setChats(prevChats => {
-          const updatedChats = prevChats.map(prevChat =>
-            prevChat.id === updatedChat.id ? updatedChat : prevChat
-          )
-
-          return updatedChats
-        })
-      }
-
-      await handleCreateMessages(
-        chatMessages,
-        currentChat!,
-        profile!,
-        modelData!,
-        messageContent,
-        generatedText,
-        newMessageImages,
-        isRegeneration,
-        retrievedFileItems,
-        setChatMessages,
-        setChatFileItems,
-        setChatImages,
-        selectedAssistant
+      throwIfAborted(signal)
+      const saved = await saveChatTurn({
+        chat: selectedChat,
+        workspace: selectedWorkspace!,
+        settings: chatSettings!,
+        history,
+        editIndex,
+        regenerate: isRegeneration,
+        prompt: messageContent,
+        reply: generatedText,
+        images: pendingImages,
+        files: pendingFiles,
+        sources: retrievedFileItems,
+        assistant: selectedAssistant,
+        signal
+      })
+      if (chatRequest.current !== newAbortController) return
+      setSelectedChat(saved.chat)
+      setChats(prev => [
+        saved.chat,
+        ...prev.filter(chat => chat.id !== saved.chat.id)
+      ])
+      setChatMessages(saved.messages)
+      const ids = new Set(saved.messages.map(entry => entry.message.id))
+      const sourceIds = new Set(
+        saved.messages.flatMap(entry => entry.fileItems)
       )
-
-      setIsGenerating(false)
-      setFirstTokenReceived(false)
+      setChatImages(prev => [
+        ...prev.filter(image => ids.has(image.messageId)),
+        ...saved.savedImages
+      ])
+      setChatFileItems(prev =>
+        Array.from(
+          new Map(
+            [...prev, ...retrievedFileItems]
+              .filter(item => sourceIds.has(item.id))
+              .map(item => [item.id, item])
+          ).values()
+        )
+      )
+      if (pendingFiles.length) {
+        const sent = new Set(pendingFiles.map(file => file.id))
+        setChatFiles(prev =>
+          Array.from(
+            new Map(
+              [...prev, ...pendingFiles].map(file => [file.id, file])
+            ).values()
+          )
+        )
+        setNewMessageFiles(prev => prev.filter(file => !sent.has(file.id)))
+      }
+      if (!selectedChat) {
+        loadedChatRoute.current = selectedWorkspace!.id + "/" + saved.chat.id
+        router.replace(chatPath(selectedWorkspace!.id) + "/" + saved.chat.id)
+      }
+      return true
     } catch (error) {
-      setIsGenerating(false)
-      setFirstTokenReceived(false)
-      setUserInput(startingInput)
-      const aborted =
-        (error instanceof DOMException && error.name === "AbortError") ||
-        (error instanceof Error && error.name === "AbortError")
-      if (!aborted) {
-        emitPetEvent({
-          type: "chat-error",
-          message: error instanceof Error ? error.message : "error"
-        })
+      if (chatRequest.current !== newAbortController) return
+      setChatMessages(history)
+      if (appending) {
+        setUserInput(draft => draft || messageContent)
+        setNewMessageImages(images => [...pendingImages, ...images])
+      }
+      if (!signal.aborted) {
+        const message =
+          error instanceof ChatChangedError
+            ? t("research.load.chatChanged")
+            : error instanceof Error
+              ? error.message
+              : t("research.load.sendError")
+        toast.error(message)
+        emitPetEvent({ type: "chat-error", message })
+      }
+    } finally {
+      if (chatRequest.current === newAbortController) {
+        chatRequest.current = null
+        setIsGenerating(false)
+        setFirstTokenReceived(false)
+        setToolInUse("none")
       }
     }
   }
@@ -469,21 +497,13 @@ export const useChatHandler = () => {
     editedContent: string,
     sequenceNumber: number
   ) => {
-    if (!selectedChat) return
-
-    await deleteMessagesIncludingAndAfter(
-      selectedChat.user_id,
-      selectedChat.id,
-      sequenceNumber
+    if (!selectedChat || chatRequest.current) return
+    const index = chatMessages.findIndex(
+      ({ message }) =>
+        message.sequence_number === sequenceNumber && message.role === "user"
     )
-
-    const filteredMessages = chatMessages.filter(
-      chatMessage => chatMessage.message.sequence_number < sequenceNumber
-    )
-
-    setChatMessages(filteredMessages)
-
-    handleSendMessage(editedContent, filteredMessages, false)
+    if (index !== -1)
+      return handleSendMessage(editedContent, chatMessages, false, index)
   }
 
   return {

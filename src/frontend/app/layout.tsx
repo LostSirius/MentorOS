@@ -3,11 +3,9 @@ import { Toaster } from "@/components/ui/sonner"
 import { GlobalState } from "@/components/utility/global-state"
 import { Providers } from "@/components/utility/providers"
 import { Metadata, Viewport } from "next"
-import { Inter } from "next/font/google"
 import { ReactNode } from "react"
 import "./[locale]/globals.css"
 
-const inter = Inter({ subsets: ["latin"] })
 const APP_NAME = "MentorOS"
 const APP_DEFAULT_TITLE = "MentorOS"
 const APP_TITLE_TEMPLATE = "%s · MentorOS"
@@ -74,12 +72,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <meta name="google" content="notranslate" />
       </head>
-      <body className={`${inter.className} notranslate`}>
+      <body className="notranslate font-sans">
         <Providers attribute="class" defaultTheme="dark">
           <Toaster richColors position="top-center" duration={3000} />
           <GlobalState>
             <CopilotProvider>
-              <div className="bg-background text-foreground flex h-dvh flex-col items-center overflow-x-auto">
+              <div className="flex h-dvh flex-col items-center overflow-x-auto bg-background text-foreground">
                 {children}
               </div>
             </CopilotProvider>

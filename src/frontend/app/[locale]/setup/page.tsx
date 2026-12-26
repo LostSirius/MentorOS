@@ -16,7 +16,7 @@ export default function SetupPage() {
 
   return (
     <div className="flex size-full items-center justify-center">
-      <div className="text-muted-foreground text-sm">Local mode ready…</div>
+      <div className="text-sm text-muted-foreground">Local mode ready…</div>
     </div>
   )
 }

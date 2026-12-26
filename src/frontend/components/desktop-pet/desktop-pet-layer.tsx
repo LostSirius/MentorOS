@@ -347,7 +347,7 @@ export function DesktopPetLayer() {
             </div>
           )}
           <div
-            className="rounded-2xl p-0.5 transition-[box-shadow] duration-300"
+            className="rounded-2xl p-0.5 transition-shadow duration-300"
             style={{
               boxShadow: showChrome
                 ? profile.mood < 45
@@ -367,7 +367,7 @@ export function DesktopPetLayer() {
               character={character}
               profile={profile}
               onOpen={() => setDossierOpen(true)}
-              className="animate-in fade-in-0 zoom-in-95 duration-200"
+              className="duration-200 animate-in fade-in-0 zoom-in-95"
             />
           )}
           {showChrome && isSystemBusy && (

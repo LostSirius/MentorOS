@@ -1,5 +1,5 @@
 import Image from "next/image"
-import { ChangeEvent, FC, useState } from "react"
+import { ChangeEvent, FC, useEffect, useRef } from "react"
 import { toast } from "sonner"
 import { Input } from "./input"
 
@@ -14,30 +14,46 @@ interface ImagePickerProps {
 
 const ImagePicker: FC<ImagePickerProps> = ({
   src,
-  image,
   onSrcChange,
   onImageChange,
   width = 200,
   height = 200
 }) => {
-  const [previewSrc, setPreviewSrc] = useState<string>(src)
-  const [previewImage, setPreviewImage] = useState<File | null>(image)
+  const loading = useRef<string | null>(null)
+  useEffect(
+    () => () => {
+      if (loading.current) URL.revokeObjectURL(loading.current)
+      loading.current = null
+    },
+    []
+  )
 
   const handleImageSelect = (e: ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const file = e.target.files[0]
+      if (!file) return
+      e.target.value = ""
 
       if (file.size > 6000000) {
         toast.error("Image must be less than 6MB!")
         return
       }
 
+      if (loading.current) URL.revokeObjectURL(loading.current)
       const url = URL.createObjectURL(file)
+      loading.current = url
 
       const img = new window.Image()
-      img.src = url
-
+      img.onerror = () => {
+        if (loading.current !== url) return
+        URL.revokeObjectURL(url)
+        loading.current = null
+        toast.error("Unable to read this image.")
+      }
       img.onload = () => {
+        if (loading.current !== url) return
+        URL.revokeObjectURL(url)
+        loading.current = null
         const canvas = document.createElement("canvas")
         const ctx = canvas.getContext("2d")
 
@@ -64,23 +80,22 @@ const ImagePicker: FC<ImagePickerProps> = ({
 
         const squareUrl = canvas.toDataURL()
 
-        setPreviewSrc(squareUrl)
-        setPreviewImage(file)
         onSrcChange(squareUrl)
         onImageChange(file)
       }
+      img.src = url
     }
   }
 
   return (
     <div>
-      {previewSrc && (
+      {src && (
         <Image
-          style={{ width: `${width}px`, height: `${width}px` }}
+          style={{ width: `${width}px`, height: `${height}px` }}
           className="rounded"
-          height={width}
+          height={height}
           width={width}
-          src={previewSrc}
+          src={src}
           alt={"Image"}
         />
       )}

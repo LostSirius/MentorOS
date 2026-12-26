@@ -1,9 +1,7 @@
-import fs from "fs"
-import path from "path"
 import { LocalTable } from "./constants"
 import { QueryFilter, QueryRequest, executeQuery } from "./engine"
 import { getLocalSession, getLocalUser } from "./auth"
-import { getUploadsRoot } from "./store"
+import { readUpload, removeUploads, saveUpload } from "./uploads"
 
 type ThenableResult = PromiseLike<{ data: any; error: any }> & {
   eq: (column: string, value: any) => ThenableResult
@@ -71,23 +69,9 @@ function createBuilder(base: Partial<QueryRequest>): ThenableResult {
 }
 
 function createStorageBucket(bucket: string) {
-  const root = path.join(getUploadsRoot(), bucket)
-
-  const ensure = () => {
-    if (!fs.existsSync(root)) fs.mkdirSync(root, { recursive: true })
-  }
-
-  const resolvePath = (filePath: string) => {
-    const safe = filePath.replace(/^[/\\]+/, "").replace(/\.\./g, "")
-    return path.join(root, safe)
-  }
-
   return {
     async upload(filePath: string, file: File | Blob | Buffer, _opts?: any) {
       try {
-        ensure()
-        const full = resolvePath(filePath)
-        fs.mkdirSync(path.dirname(full), { recursive: true })
         let buffer: Buffer
         if (Buffer.isBuffer(file)) {
           buffer = file
@@ -96,7 +80,7 @@ function createStorageBucket(bucket: string) {
         } else {
           buffer = Buffer.from(file as any)
         }
-        fs.writeFileSync(full, buffer)
+        saveUpload(bucket, filePath, buffer)
         return { data: { path: filePath }, error: null }
       } catch (e: any) {
         return { data: null, error: { message: e.message } }
@@ -104,11 +88,8 @@ function createStorageBucket(bucket: string) {
     },
     async download(filePath: string) {
       try {
-        const full = resolvePath(filePath)
-        if (!fs.existsSync(full)) {
-          return { data: null, error: { message: "File not found" } }
-        }
-        const buffer = fs.readFileSync(full)
+        const buffer = readUpload(bucket, filePath)
+        if (!buffer) return { data: null, error: { message: "File not found" } }
         const blob = new Blob([buffer])
         return { data: blob, error: null }
       } catch (e: any) {
@@ -117,10 +98,7 @@ function createStorageBucket(bucket: string) {
     },
     async remove(paths: string[]) {
       try {
-        for (const p of paths) {
-          const full = resolvePath(p)
-          if (fs.existsSync(full)) fs.unlinkSync(full)
-        }
+        removeUploads(bucket, paths)
         return { data: paths, error: null }
       } catch (e: any) {
         return { data: null, error: { message: e.message } }

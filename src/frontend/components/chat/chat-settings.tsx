@@ -32,19 +32,13 @@ export const ChatSettings: FC<ChatSettingsProps> = ({}) => {
 
   useEffect(() => {
     if (!chatSettings) return
-
-    setChatSettings({
-      ...chatSettings,
-      temperature: Math.min(
-        chatSettings.temperature,
-        getChatSettingLimits(chatSettings.model).MAX_TEMPERATURE
-      ),
-      contextLength: Math.min(
-        chatSettings.contextLength,
-        getChatSettingLimits(chatSettings.model).MAX_CONTEXT_LENGTH
-      )
-    })
-  }, [chatSettings?.model])
+    const limits = getChatSettingLimits(chatSettings.model)
+    const temperature = Math.min(chatSettings.temperature, limits.MAX_TEMPERATURE)
+    const contextLength = Math.min(chatSettings.contextLength, limits.MAX_CONTEXT_LENGTH)
+    if (temperature !== chatSettings.temperature || contextLength !== chatSettings.contextLength) {
+      setChatSettings({ ...chatSettings, temperature, contextLength })
+    }
+  }, [chatSettings, setChatSettings])
 
   if (!chatSettings) return null
 
@@ -66,22 +60,23 @@ export const ChatSettings: FC<ChatSettingsProps> = ({}) => {
 
   return (
     <Popover>
-      <PopoverTrigger>
+      <PopoverTrigger asChild>
         <Button
           ref={buttonRef}
-          className="flex items-center space-x-2"
+          className="flex items-center gap-1 px-1"
+          title={fullModel?.modelName || chatSettings.model}
           variant="ghost"
         >
-          <div className="max-w-[120px] truncate text-lg sm:max-w-[300px] lg:max-w-[500px]">
+          <div className="max-w-14 truncate text-sm sm:max-w-24">
             {fullModel?.modelName || chatSettings.model}
           </div>
 
-          <IconAdjustmentsHorizontal size={28} />
+          <IconAdjustmentsHorizontal size={20} />
         </Button>
       </PopoverTrigger>
 
       <PopoverContent
-        className="bg-background border-input relative flex max-h-[calc(100vh-60px)] w-[300px] flex-col space-y-4 overflow-auto rounded-lg border-2 p-6 sm:w-[350px] md:w-[400px] lg:w-[500px] dark:border-none"
+        className="relative flex max-h-[calc(100vh-60px)] w-[300px] flex-col space-y-4 overflow-auto rounded-lg border-2 border-input bg-background p-6 dark:border-none sm:w-[350px] md:w-[400px] lg:w-[500px]"
         align="end"
       >
         <ChatSettingsForm

@@ -9,7 +9,6 @@ import type { ExperimentRecord } from "@/lib/experiment-types"
 import {
   collectFigureImageKeys,
   deleteFigureImages,
-  figureImageIdbKey,
   isFigureImageIdbRef,
   mimeFromDataUrl,
   putFigureImageFromDataUrl,
@@ -18,10 +17,7 @@ import {
 import type { FigureSession } from "@/lib/figure-types"
 import type { IdeaCandidate, IdeaCard } from "@/lib/idea-types"
 import type { OverviewState } from "@/lib/overview-types"
-import {
-  RESEARCH_MODULES,
-  type ResearchModuleId
-} from "@/lib/research-modules"
+import { RESEARCH_MODULES, type ResearchModuleId } from "@/lib/research-modules"
 import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
 import { migrateMentorOsStorageKeys } from "@/lib/migrate-storage-keys"
@@ -101,58 +97,90 @@ export function emptySnapshot(): ResearchSessionSnapshot {
   }
 }
 
+export class ArchiveConflict extends Error {}
+
+export function hasResearchData(snapshot: ResearchSessionSnapshot): boolean {
+  return Boolean(
+    snapshot.overview?.notes?.trim() ||
+    snapshot.literatureReview ||
+    snapshot.ideaCard ||
+    snapshot.ideaCandidates?.length ||
+    snapshot.experimentRecord ||
+    snapshot.writing?.current ||
+    snapshot.writing?.history?.length ||
+    snapshot.writing?.comments?.length ||
+    snapshot.figures?.figures?.length ||
+    snapshot.review?.current ||
+    snapshot.review?.history?.length
+  )
+}
+
 export function listArchives(): ResearchArchive[] {
   if (typeof window === "undefined") return []
+  ensureArchiveKeysMigrated()
+  const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY)
+  if (raw === null) return []
+  const invalid = new Error(
+    "Cannot read existing research archives. Keep the original data."
+  )
+  let parsed: unknown
   try {
-    ensureArchiveKeysMigrated()
-    const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as ResearchArchive[]) : []
+    parsed = JSON.parse(raw)
   } catch {
-    return []
+    throw invalid
   }
+  // Returning [] for a damaged store would let the next save erase every
+  // session. Allow old snapshots to omit modules added in later versions.
+  if (!Array.isArray(parsed)) throw invalid
+  const ids = new Set<string>()
+  for (const item of parsed) {
+    const snap = item?.snapshot
+    if (
+      typeof item?.id !== "string" ||
+      !item.id ||
+      ids.has(item.id) ||
+      typeof item.title !== "string" ||
+      typeof item.updatedAt !== "string" ||
+      !snap ||
+      typeof snap !== "object" ||
+      Array.isArray(snap) ||
+      (snap.ideaCandidates != null && !Array.isArray(snap.ideaCandidates)) ||
+      (snap.figures != null && !Array.isArray(snap.figures.figures)) ||
+      (snap.writing?.history != null && !Array.isArray(snap.writing.history)) ||
+      (snap.review?.history != null && !Array.isArray(snap.review.history))
+    )
+      throw invalid
+    ids.add(item.id)
+  }
+  return parsed
 }
 
 function writeArchives(list: ResearchArchive[]) {
-  const payload = JSON.stringify(list)
-  try {
-    localStorage.setItem(ARCHIVE_STORAGE_KEY, payload)
-  } catch (err) {
-    // Last resort: drop any leftover data: URLs (should already be idb refs)
-    const slim = list.map(a => ({
-      ...a,
-      snapshot: {
-        ...a.snapshot,
-        figures: stripDataUrlsOnly(a.snapshot.figures)
-      }
-    }))
-    try {
-      localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(slim))
-    } catch {
-      throw err
-    }
-  }
+  // localStorage.setItem preserves the old value if quota is exceeded.
+  // Never retry by silently stripping an existing archive's image data.
+  localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(list))
 }
 
-function stripDataUrlsOnly(session: FigureSession | null): FigureSession | null {
-  if (!session) return null
-  return {
-    ...session,
-    figures: session.figures.map(fig => {
-      const url = fig.imageUrl || ""
-      if (!url.startsWith("data:")) return fig
-      const note =
-        fig.locale === "zh"
-          ? "（存档未能写入 IndexedDB，已省略 AI 生图 data URL。）"
-          : "(Could not persist image to IndexedDB; data URL omitted from archive.)"
-      return {
-        ...fig,
-        imageUrl: undefined,
-        imageMime: undefined,
-        layoutNotes: `${fig.layoutNotes || ""}\n\n${note}`.trim()
-      }
-    })
+async function releaseUnusedImages(
+  before: FigureSession | null,
+  list: ResearchArchive[],
+  live?: FigureSession | null
+) {
+  const previous = collectFigureImageKeys(before)
+  if (!previous.length) return
+  const retained = new Set([
+    ...list.flatMap(archive =>
+      collectFigureImageKeys(archive.snapshot.figures)
+    ),
+    ...collectFigureImageKeys(live)
+  ])
+  const unused = previous.filter(key => !retained.has(key))
+  if (unused.length) {
+    try {
+      await deleteFigureImages(unused)
+    } catch {
+      // A missed cleanup is recoverable. The new archive is already durable.
+    }
   }
 }
 
@@ -175,16 +203,9 @@ export async function persistFiguresForStorage(
           imageMime: fig.imageMime || mimeFromDataUrl(url)
         }
       } catch {
-        const note =
-          fig.locale === "zh"
-            ? "（存档未能写入 IndexedDB，已省略 AI 生图 data URL。）"
-            : "(Could not persist image to IndexedDB; data URL omitted from archive.)"
-        return {
-          ...fig,
-          imageUrl: undefined,
-          imageMime: undefined,
-          layoutNotes: `${fig.layoutNotes || ""}\n\n${note}`.trim()
-        }
+        // A small inline image can still fit in localStorage if IndexedDB is
+        // unavailable. A quota error leaves the previous archive untouched.
+        return fig
       }
     })
   )
@@ -200,22 +221,6 @@ export async function persistSnapshotForStorage(
   }
 }
 
-/** @deprecated Prefer persistFiguresForStorage — kept for sync fallback paths */
-export function sanitizeFiguresForStorage(
-  session: FigureSession | null
-): FigureSession | null {
-  return stripDataUrlsOnly(session)
-}
-
-export function sanitizeSnapshotForStorage(
-  snapshot: ResearchSessionSnapshot
-): ResearchSessionSnapshot {
-  return {
-    ...snapshot,
-    figures: stripDataUrlsOnly(snapshot.figures)
-  }
-}
-
 export function getArchive(id: string): ResearchArchive | null {
   return listArchives().find(a => a.id === id) || null
 }
@@ -225,89 +230,98 @@ export async function createArchive(partial?: {
   snapshot?: ResearchSessionSnapshot
   activeModule?: ResearchModuleId
 }): Promise<ResearchArchive> {
+  listArchives() // Check for a damaged store before staging any images.
   const now = new Date().toISOString()
   const snapshot = await persistSnapshotForStorage(
     partial?.snapshot || emptySnapshot()
   )
+  // Other archives may have been saved while the images were being staged.
+  const existing = listArchives()
   const archive: ResearchArchive = {
     id: `arc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
-    title: partial?.title?.trim() || defaultTitle(),
+    title: partial?.title?.trim() || defaultTitle(existing, now),
     createdAt: now,
     updatedAt: now,
     activeModule: partial?.activeModule,
     snapshot
   }
-  const list = [archive, ...listArchives()]
-  writeArchives(list)
+  writeArchives([archive, ...existing])
   return archive
+}
+
+type WriteGuard = {
+  expected?: string
+  current?: () => boolean
 }
 
 export async function updateArchive(
   id: string,
-  patch: Partial<Pick<ResearchArchive, "title" | "activeModule" | "snapshot">>
+  patch: Partial<Pick<ResearchArchive, "title" | "activeModule" | "snapshot">>,
+  guard: WriteGuard = {}
 ): Promise<ResearchArchive | null> {
+  const before = getArchive(id)
+  if (!before) return null
+  if (guard.expected !== undefined && guard.expected !== before.updatedAt)
+    throw new ArchiveConflict()
+
+  const snapshot = patch.snapshot
+    ? await persistSnapshotForStorage(patch.snapshot)
+    : before.snapshot
+  // Saving a figure yields to IndexedDB. Merge unrelated archives created in
+  // the meantime, never resurrect a deleted archive or overwrite a newer one.
+  if (guard.current && !guard.current()) return null
   const list = listArchives()
   const idx = list.findIndex(a => a.id === id)
   if (idx < 0) return null
-
   const prev = list[idx]
-  let snapshot = prev.snapshot
-  if (patch.snapshot) {
-    snapshot = await persistSnapshotForStorage(patch.snapshot)
-    const oldKeys = collectFigureImageKeys(prev.snapshot.figures)
-    const newKeys = new Set(collectFigureImageKeys(snapshot.figures))
-    const orphans = oldKeys.filter(k => !newKeys.has(k))
-    if (orphans.length) {
-      try {
-        await deleteFigureImages(orphans)
-      } catch {
-        /* ignore GC errors */
-      }
-    }
-  }
-
+  if (prev.updatedAt !== before.updatedAt) throw new ArchiveConflict()
+  const time = Math.max(Date.now(), (Date.parse(prev.updatedAt) || 0) + 1)
   const next: ResearchArchive = {
     ...prev,
     ...patch,
     title: patch.title?.trim() || prev.title,
     snapshot,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date(time).toISOString()
   }
   list[idx] = next
   writeArchives(list)
+  void releaseUnusedImages(prev.snapshot.figures, list)
   return next
 }
 
-export async function deleteArchive(id: string): Promise<void> {
-  const archive = getArchive(id)
-  if (archive) {
-    try {
-      await deleteFigureImages(collectFigureImageKeys(archive.snapshot.figures))
-    } catch {
-      /* ignore */
-    }
+export async function deleteArchive(
+  id: string,
+  live?: FigureSession | null,
+  expected?: string
+): Promise<void> {
+  const list = listArchives()
+  const archive = list.find(item => item.id === id)
+  if (!archive) return
+  if (expected !== undefined && archive.updatedAt !== expected)
+    throw new ArchiveConflict()
+  const remaining = list.filter(a => a.id !== id)
+  writeArchives(remaining)
+  if (localStorage.getItem(ARCHIVE_ACTIVE_KEY) === id) {
+    localStorage.removeItem(ARCHIVE_ACTIVE_KEY)
   }
-  writeArchives(listArchives().filter(a => a.id !== id))
-  if (typeof window !== "undefined") {
-    if (localStorage.getItem(ARCHIVE_ACTIVE_KEY) === id) {
-      localStorage.removeItem(ARCHIVE_ACTIVE_KEY)
-    }
-  }
+  await releaseUnusedImages(archive.snapshot.figures, remaining, live)
 }
 
 export async function renameArchive(
   id: string,
-  title: string
+  title: string,
+  expected?: string
 ): Promise<ResearchArchive | null> {
-  return updateArchive(id, { title })
+  return updateArchive(id, { title }, { expected })
 }
 
 export async function saveSnapshotToArchive(
   id: string,
   snapshot: ResearchSessionSnapshot,
-  activeModule?: ResearchModuleId
+  activeModule?: ResearchModuleId,
+  guard?: WriteGuard
 ): Promise<ResearchArchive | null> {
-  return updateArchive(id, { snapshot, activeModule })
+  return updateArchive(id, { snapshot, activeModule }, guard)
 }
 
 /**
@@ -316,8 +330,7 @@ export async function saveSnapshotToArchive(
  */
 export async function persistSessionFigureImage(
   imageUrl: string | undefined,
-  imageMime?: string,
-  previousImageUrl?: string
+  imageMime?: string
 ): Promise<{ imageUrl?: string; imageMime?: string }> {
   if (!imageUrl) return { imageUrl, imageMime }
 
@@ -325,16 +338,10 @@ export async function persistSessionFigureImage(
     return { imageUrl, imageMime }
   }
 
-  const prevKey = figureImageIdbKey(previousImageUrl)
+  // The previous image can still belong to an archive or another tab.
+  // Reclaim it only after the archive transaction has committed.
   try {
     const key = await putFigureImageFromDataUrl(imageUrl, imageMime)
-    if (prevKey && prevKey !== key) {
-      try {
-        await deleteFigureImages([prevKey])
-      } catch {
-        /* ignore */
-      }
-    }
     return {
       imageUrl: toFigureImageIdbRef(key),
       imageMime: imageMime || mimeFromDataUrl(imageUrl)
@@ -345,15 +352,23 @@ export async function persistSessionFigureImage(
   }
 }
 
-function defaultTitle(): string {
-  const d = new Date()
-  const stamp = d.toLocaleString(undefined, {
+function defaultTitle(archives: ResearchArchive[], createdAt: string): string {
+  const zh =
+    typeof document !== "undefined" &&
+    /^zh\b/i.test(document.documentElement.lang)
+  const stamp = new Date(createdAt).toLocaleString(zh ? "zh-CN" : "en", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit"
   })
-  return `Session ${stamp}`
+  const base = `${zh ? "研究会话" : "Session"} ${stamp}`
+  const titles = new Set(archives.map(archive => archive.title))
+  let title = base
+  for (let i = 2; titles.has(title); i++) {
+    title = `${base} (${i})`
+  }
+  return title
 }
 
 function writingHasPolishMode(session: WritingSession | null): boolean {
@@ -363,10 +378,7 @@ function writingHasPolishMode(session: WritingSession | null): boolean {
     ...(session.history || []).map(h => h.bundle?.mode)
   ]
   return modes.some(
-    m =>
-      m === "polish" ||
-      m === "revise_feedback" ||
-      m === "revise_scoped"
+    m => m === "polish" || m === "revise_feedback" || m === "revise_scoped"
   )
 }
 
@@ -375,20 +387,25 @@ export function moduleProgress(snapshot: ResearchSessionSnapshot): {
   ready: boolean
 }[] {
   const writingReady = Boolean(
-    snapshot.writing?.current || snapshot.writing?.history?.length
+    snapshot.writing?.current ||
+    snapshot.writing?.history?.length ||
+    snapshot.writing?.comments?.length
   )
   const readyById: Record<ResearchModuleId, boolean> = {
     overview: Boolean(
-      snapshot.overview &&
+      snapshot.overview?.notes?.trim() ||
+      (snapshot.overview &&
         Array.isArray(snapshot.overview.passport) &&
-        snapshot.overview.passport.length > 0
+        snapshot.overview.passport.length > 0)
     ),
     literature: Boolean(snapshot.literatureReview),
-    idea: Boolean(snapshot.ideaCard || snapshot.ideaCandidates.length),
+    idea: Boolean(snapshot.ideaCard || snapshot.ideaCandidates?.length),
     experiment: Boolean(snapshot.experimentRecord),
     writing: writingReady,
     figures: Boolean(snapshot.figures?.figures?.length),
-    review: Boolean(snapshot.review?.current),
+    review: Boolean(
+      snapshot.review?.current || snapshot.review?.history?.length
+    ),
     polish: writingHasPolishMode(snapshot.writing)
   }
   // Match left-nav order in RESEARCH_MODULES

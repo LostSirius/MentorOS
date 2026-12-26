@@ -41,11 +41,18 @@ jobs:
       - name: Install
         run: npm ci
       - name: Lint
-        run: npm run lint
+        run: npm run lint -- --max-warnings 0
       - name: Typecheck
         run: npm run type-check
       - name: Test
-        run: npm test -- --watchAll=false
+        run: npm test -- --runInBand --watchAll=false
+      - name: Check production rendering and local runtime settings
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build
+          node scripts/check-runtime-config.cjs
+          node scripts/check-retrieval.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

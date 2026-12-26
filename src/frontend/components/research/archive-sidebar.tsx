@@ -1,6 +1,8 @@
 "use client"
 
 import {
+  ArchiveConflict,
+  hasResearchData,
   createArchive,
   deleteArchive,
   emptySnapshot,
@@ -35,6 +37,8 @@ import { toast } from "sonner"
 const AUTOSAVE_DEBOUNCE_MS = 1800
 
 interface ArchiveSidebarProps {
+  compact: boolean
+  visible: boolean
   collapsed: boolean
   onCollapsedChange: (v: boolean) => void
   activeArchiveId: string | null
@@ -49,6 +53,8 @@ interface ArchiveSidebarProps {
 }
 
 export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
+  compact,
+  visible,
   collapsed,
   onCollapsedChange,
   activeArchiveId,
@@ -71,14 +77,31 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
   const autosaveGen = useRef(0)
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const [storageError, setStorageError] = useState(false)
+  const actionPending = useRef(false)
+  const [resume, setResume] = useState(0)
+  const version = useRef<{ id: string; updatedAt: string } | null>(null)
+  const track = useCallback((archive: ResearchArchive) => {
+    version.current = { id: archive.id, updatedAt: archive.updatedAt }
+  }, [])
   const refresh = useCallback(() => {
-    setArchives(listArchives())
+    try {
+      const list = listArchives()
+      setArchives(list)
+      setStorageError(false)
+      return list
+    } catch {
+      setStorageError(true)
+      return []
+    }
   }, [])
 
   useEffect(() => {
-    refresh()
+    const list = refresh()
+    const current = list.find(entry => entry.id === activeArchiveId)
+    if (current && version.current?.id !== activeArchiveId) track(current)
     setAutosave(loadArchiveAutosave())
-  }, [refresh])
+  }, [activeArchiveId, refresh, track])
 
   const pauseAutosave = useCallback(() => {
     autosaveGen.current += 1
@@ -95,40 +118,60 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     if (!enabled) pauseAutosave()
   }
 
-  // Debounced autosave into the active archive
+  const reportError = useCallback(
+    (error: unknown) => {
+      if (error instanceof ArchiveConflict) {
+        // Detach the local draft so the next manual save creates a separate copy.
+        version.current = null
+        onActiveArchiveChange(null)
+        try {
+          localStorage.removeItem(ARCHIVE_ACTIVE_KEY)
+        } catch {
+          /* Storage may be disabled. */
+        }
+        refresh()
+        toast.error(t("research.archive.conflict"))
+      } else {
+        setStorageError(true)
+        toast.error(t("research.archive.writeFailed"))
+      }
+    },
+    [onActiveArchiveChange, refresh, t]
+  )
+
+  // Cancel both pending timers and saves still staging images in IndexedDB.
   useEffect(() => {
     if (!archiveReady || !autosave || !activeArchiveId) return
-
-    const gen = autosaveGen.current
-    if (autosaveTimer.current) clearTimeout(autosaveTimer.current)
+    const gen = ++autosaveGen.current
+    const current = () => gen === autosaveGen.current
     setAutosaveHint("idle")
     autosaveTimer.current = setTimeout(async () => {
-      if (gen !== autosaveGen.current) return
+      if (!current() || actionPending.current) return
       setAutosaveHint("saving")
       try {
-        const snap = captureSnapshot()
-        if (gen !== autosaveGen.current) return
         const updated = await saveSnapshotToArchive(
           activeArchiveId,
-          snap,
-          activeModule
+          captureSnapshot(),
+          activeModule,
+          { expected: version.current?.updatedAt, current }
         )
-        if (gen !== autosaveGen.current) return
-        if (updated) {
-          refresh()
-          setAutosaveHint("saved")
-          window.setTimeout(() => {
-            if (gen === autosaveGen.current) setAutosaveHint("idle")
-          }, 1600)
-        } else {
+        if (!current()) return
+        if (!updated) throw new ArchiveConflict()
+        track(updated)
+        refresh()
+        setAutosaveHint("saved")
+        autosaveTimer.current = setTimeout(() => {
+          if (current()) setAutosaveHint("idle")
+        }, 1600)
+      } catch (error) {
+        if (current()) {
           setAutosaveHint("idle")
+          reportError(error)
         }
-      } catch {
-        if (gen === autosaveGen.current) setAutosaveHint("idle")
       }
     }, AUTOSAVE_DEBOUNCE_MS)
-
     return () => {
+      autosaveGen.current++
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current)
     }
   }, [
@@ -138,11 +181,15 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     sessionRevision,
     captureSnapshot,
     activeModule,
-    refresh
+    refresh,
+    reportError,
+    track,
+    resume
   ])
 
   const persistCollapse = (v: boolean) => {
     onCollapsedChange(v)
+    if (compact) return
     try {
       localStorage.setItem(ARCHIVE_COLLAPSE_KEY, v ? "1" : "0")
     } catch {
@@ -160,102 +207,101 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     }
   }
 
-  const handleNew = async () => {
-    const snap = captureSnapshot()
-    const hasData = Boolean(
-      snap.literatureReview ||
-        snap.ideaCard ||
-        snap.ideaCandidates.length ||
-        snap.experimentRecord ||
-        snap.writing?.current ||
-        (snap.writing?.history?.length ?? 0) > 0 ||
-        (snap.figures?.figures?.length ?? 0) > 0 ||
-        Boolean(snap.review?.current)
-    )
-
+  const runAction = async (action: () => Promise<void>) => {
+    if (actionPending.current || !archiveReady) return
+    actionPending.current = true
+    pauseAutosave()
     try {
-      if (hasData) {
-        if (activeArchiveId) {
-          await saveSnapshotToArchive(activeArchiveId, snap, activeModule)
-        } else {
-          await createArchive({ snapshot: snap, activeModule })
-        }
-      }
+      await action()
+    } catch (error) {
+      reportError(error)
+    } finally {
+      actionPending.current = false
+      if (autosave) setResume(n => n + 1)
+    }
+  }
 
+  const saveCurrent = async (snapshot: ResearchSessionSnapshot) => {
+    const saved = activeArchiveId
+      ? await saveSnapshotToArchive(activeArchiveId, snapshot, activeModule, {
+          expected: version.current?.updatedAt
+        })
+      : await createArchive({ snapshot, activeModule })
+    if (!saved) throw new ArchiveConflict()
+    track(saved)
+    setActive(saved.id)
+    refresh()
+  }
+
+  const handleNew = () =>
+    runAction(async () => {
+      const snap = captureSnapshot()
+      const hasData = hasResearchData(snap)
+      if (hasData) await saveCurrent(snap)
       const archive = await createArchive({ activeModule })
-      pauseAutosave()
+      track(archive)
       applySnapshot(emptySnapshot())
       refresh()
       setActive(archive.id)
       toast.success(
-        hasData
-          ? t("research.archive.toastCreatedSaved")
-          : t("research.archive.toastCreated")
+        t(
+          hasData
+            ? "research.archive.toastCreatedSaved"
+            : "research.archive.toastCreated"
+        )
       )
-    } catch (e: unknown) {
-      toast.error(
-        e instanceof Error ? e.message : t("research.archive.toastMissing")
-      )
-    }
-  }
+    })
 
-  const handleSave = async () => {
-    const snap = captureSnapshot()
-    try {
-      if (!activeArchiveId) {
-        const archive = await createArchive({
-          snapshot: snap,
-          activeModule
-        })
-        pauseAutosave()
-        refresh()
-        setActive(archive.id)
-        toast.success(t("research.archive.toastSaved"))
-        return
-      }
-      const updated = await saveSnapshotToArchive(
-        activeArchiveId,
-        snap,
-        activeModule
-      )
-      if (!updated) {
+  const handleSave = () =>
+    runAction(async () => {
+      await saveCurrent(captureSnapshot())
+      toast.success(t("research.archive.toastSaved"))
+    })
+
+  const handleLoad = (id: string) => {
+    if (editingId) return
+    void runAction(async () => {
+      const archive = getArchive(id)
+      if (!archive) {
         toast.error(t("research.archive.toastMissing"))
         refresh()
         return
       }
-      pauseAutosave()
-      refresh()
-      toast.success(t("research.archive.toastSaved"))
-    } catch (e: unknown) {
-      toast.error(
-        e instanceof Error ? e.message : t("research.archive.toastMissing")
-      )
-    }
-  }
-
-  const handleLoad = (id: string) => {
-    if (editingId) return
-    const archive = getArchive(id)
-    if (!archive) {
-      toast.error(t("research.archive.toastMissing"))
-      refresh()
-      return
-    }
-    window.setTimeout(() => {
-      pauseAutosave()
+      const snap = captureSnapshot()
+      const prior = archives.find(item => item.id === activeArchiveId)
+      // The overview is derived at capture time. Only its notes are authored.
+      const authored = ({ overview, ...rest }: ResearchSessionSnapshot) =>
+        JSON.stringify({ ...rest, notes: overview?.notes ?? "" })
+      const dirty =
+        hasResearchData(snap) &&
+        (!prior || authored(prior.snapshot) !== authored(snap))
+      if (dirty) {
+        if (autosave && activeArchiveId && activeArchiveId !== id)
+          await saveCurrent(snap)
+        else if (!window.confirm(t("research.archive.confirmReplace"))) return
+      }
+      track(archive)
       applySnapshot(archive.snapshot)
       setActive(id)
+      if (compact) onCollapsedChange(true)
+      refresh()
       toast.success(t("research.archive.toastLoaded", { title: archive.title }))
-    }, 0)
+    })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!window.confirm(t("research.archive.confirmDelete"))) return
-    await deleteArchive(id)
-    if (activeArchiveId === id) setActive(null)
-    if (editingId === id) setEditingId(null)
-    refresh()
-    toast.success(t("research.archive.toastDeleted"))
+    void runAction(async () => {
+      const expected = archives.find(a => a.id === id)?.updatedAt
+      await deleteArchive(id, captureSnapshot().figures, expected)
+      if (activeArchiveId === id) {
+        version.current = null
+        setActive(null)
+      }
+      if (editingId === id) setEditingId(null)
+      refresh()
+      toast.success(t("research.archive.toastDeleted"))
+    })
   }
 
   const startRename = (archive: ResearchArchive) => {
@@ -263,20 +309,29 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     setEditTitle(archive.title)
   }
 
-  const commitRename = async () => {
+  const commitRename = () => {
     if (!editingId) return
-    const id = editingId
-    const title = editTitle.trim() || "Session"
-    await renameArchive(id, title)
-    setEditingId(null)
-    window.setTimeout(() => refresh(), 0)
+    void runAction(async () => {
+      const expected = archives.find(a => a.id === editingId)?.updatedAt
+      const renamed = await renameArchive(
+        editingId,
+        editTitle.trim() || "Session",
+        expected
+      )
+      if (!renamed) throw new ArchiveConflict()
+      if (renamed.id === activeArchiveId) track(renamed)
+      setEditingId(null)
+      refresh()
+    })
   }
 
   return (
     <aside
+      id="research-archives"
       className={cn(
         "flex h-full shrink-0 flex-col overflow-hidden border-r border-stone-200/90 bg-white/90 transition-[width] duration-300 ease-out dark:border-white/[0.06] dark:bg-[#0e1014]/95",
-        collapsed ? "w-10" : "w-[240px]"
+        compact ? "min-h-0 w-full flex-1" : collapsed ? "w-10" : "w-[240px]",
+        !visible && "hidden"
       )}
     >
       <div
@@ -312,7 +367,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
           collapsed ? "hidden" : "flex"
         )}
       >
-        <div className="flex items-center gap-1.5 border-b border-stone-100 px-2.5 py-2.5 dark:border-white/[0.05]">
+        <div className="flex items-center gap-1.5 border-b border-stone-100 p-2.5 dark:border-white/[0.05]">
           <IconArchive size={16} className="text-teal-700 dark:text-teal-300" />
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold text-stone-800 dark:text-white/85">
@@ -332,6 +387,14 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
           </button>
         </div>
 
+        {storageError && (
+          <p
+            role="alert"
+            className="mx-2 my-1 rounded-md bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {t("research.archive.storageError")}
+          </p>
+        )}
         <div className="flex gap-1.5 border-b border-stone-100 p-2 dark:border-white/[0.05]">
           <button
             type="button"
@@ -421,7 +484,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
                       "rounded-xl border p-2 transition",
                       active
                         ? "border-teal-600/35 bg-teal-700/[0.07] dark:border-teal-400/30 dark:bg-teal-400/10"
-                        : "border-stone-200/80 bg-white hover:border-stone-300 dark:border-white/[0.06] dark:bg-white/[0.02] dark:hover:border-white/12"
+                        : "dark:hover:border-white/12 border-stone-200/80 bg-white hover:border-stone-300 dark:border-white/[0.06] dark:bg-white/[0.02]"
                     )}
                   >
                     {editingId === archive.id ? (
@@ -440,7 +503,8 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
                         className="mb-1.5 w-full rounded-lg border border-stone-200 bg-[#fafaf8] px-2 py-1 text-[11px] outline-none focus:ring-2 focus:ring-teal-700/25 dark:border-white/10 dark:bg-black/20 dark:text-white/85"
                       />
                     ) : (
-                      <div
+                      <button
+                        type="button"
                         onClick={() => handleLoad(archive.id)}
                         className="w-full cursor-pointer text-left"
                       >
@@ -468,7 +532,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
                             />
                           ))}
                         </span>
-                      </div>
+                      </button>
                     )}
                     <div className="mt-1.5 flex items-center justify-end gap-0.5">
                       <button

@@ -23,6 +23,9 @@ export default async function initTranslations(
   }
 
   await i18nInstance.init({
+    // A provider with in-memory resources must be ready during SSR. Waiting
+    // for a client effect here leaves server-side useTranslation suspended.
+    initImmediate: !resources,
     lng: locale,
     resources,
     fallbackLng: i18nConfig.defaultLocale,

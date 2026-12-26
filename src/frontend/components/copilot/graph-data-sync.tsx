@@ -104,6 +104,7 @@ export const GraphDataSync: FC = () => {
       cancelled = true
     }
   }, [
+    apiKey,
     currentIdea,
     chatSettings,
     models,

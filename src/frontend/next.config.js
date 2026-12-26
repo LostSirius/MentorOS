@@ -25,12 +25,6 @@ module.exports = withBundleAnalyzer(
         }
       ]
     },
-    eslint: {
-      ignoreDuringBuilds: true
-    },
-    typescript: {
-      ignoreBuildErrors: true
-    },
     experimental: {
       serverComponentsExternalPackages: [
         "sharp",

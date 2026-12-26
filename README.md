@@ -160,7 +160,7 @@ MentorOS/
 
 ## 快速开始
 
-使用 Node.js 20 和 Python 3.10 及以上版本。首次安装后可以先在本机验证科研助手，生成内容时再配置模型密钥或 Ollama。
+使用 Node.js 20.3+ 或 22 LTS，以及 Python 3.10 及以上版本。首次安装后可以先在本机验证科研助手，生成内容时再配置模型密钥或 Ollama。
 
 ### 1. 获取项目
 
@@ -221,8 +221,9 @@ npm run dev             # http://localhost:3000
 | 命令 | 作用 |
 | --- | --- |
 | `npm run dev` | 开发服务器 |
-| `npm run build` / `npm start` | 构建和启动生产版本。构建时需要访问 Google Fonts 下载 Inter 字体 |
-| `node scripts/check-runtime-config.cjs` | 在生产构建后用本地模拟服务检查模型配置和模型列表，无需真实密钥 |
+| `npm run build` / `npm start` | 构建和启动生产版本。界面使用系统字体，构建时无需下载 Google Fonts |
+| `node scripts/check-runtime-config.cjs` | 构建后检查中英文页面、模型配置和本地模拟模型列表，无需真实密钥 |
+| `node scripts/check-retrieval.cjs` | 构建后在临时资料库中验证文件上传、索引、检索与失败回退。默认使用本地模拟服务，可加 `--offline-cache 目录` 测试离线模型 |
 | `npm run type-check` | TypeScript |
 | `npm test` | Jest |
 
@@ -238,6 +239,25 @@ npm run dev             # http://localhost:3000
 </details>
 
 ---
+
+## 切换会话与保留数据
+
+在手机或窄窗口中，使用工作台顶部的「研究区」和「聊天」切换面板。输入中文时，先按回车确认候选词，再发送消息。编辑旧问题或重新生成时，原对话会保留到新回复完成。若另一个标签页先改动了同一段对话，请先复制草稿，再重新打开会话核对。
+
+| 需要保留的内容 | 保存位置 | 更换设备或更新前 |
+| --- | --- | --- |
+| 聊天、设置与本地上传文件 | 从 `src/frontend` 启动时，在 `data/local-db.json` 与 `data/uploads/` | 停止前端后完整复制 `data/`，保留原目录。将副本放在私有位置，勿提交仓库 |
+| 科研档案和图像 | 当前浏览器站点的 localStorage 与 IndexedDB | 切换浏览器、主机名或端口前，另存重要文字和图片。仅复制 `data/` 无法迁移这部分内容 |
+
+浏览器和本地文件分别保存数据。遇到读取失败时，请先保留原文件和浏览器站点数据，检查可用空间和文件权限。需要恢复本地数据库时，先关闭前端并另存现有目录，再使用已验证的备份。清理浏览器站点数据会丢失其中的研究档案。
+
+### 附件已上传，但检索找不到内容
+
+上传与索引是两个步骤。请先检查文件是否有可提取的文本，再核对聊天选用的向量服务是否与索引时一致。扫描版 PDF 需要先识别文字。若提示索引失败，保留原文件，解决模型或密钥问题后再上传。切换向量服务后需要使用对应服务重新建立索引。
+
+- **本地向量**使用 `Xenova/all-MiniLM-L6-v2`，首次使用默认会下载模型。已有完整的 Transformers.js 缓存时，可在 `src/frontend/.env.local` 设置 `MENTOROS_EMBEDDING_CACHE` 为缓存根目录的绝对路径，重启前端后仅从本机加载。根目录下应有 `Xenova/all-MiniLM-L6-v2/`，其中包含模型配置、分词器文件及 `onnx/model_quantized.onnx`。指定目录不完整时会提示错误，不会转用远程服务。
+- **远程向量**会向配置的服务发送文本片段或检索词。先确认提供商、密钥和服务地址。使用兼容服务时，向量接口和聊天接口共用 `OPENAI_API_BASE`。Azure 还需配置向量部署。
+- 安装依赖时请保留 npm 可选依赖。项目仅为 Transformers.js 指定了通过 npm 分发的 [sharp 平台包](https://sharp.pixelplumbing.com/changelog/v0.33.0/)。若从另一系统迁移，请保留锁文件并在目标机器重新运行 `npm ci`。
 
 ## Agent 技能
 
@@ -275,6 +295,10 @@ npm run dev             # http://localhost:3000
 ```text
 literature → idea → experiment → writing → figures → review → polish → overview
 ```
+
+For file retrieval, use the same embedding provider when uploading and searching. Local retrieval downloads its model on first use. For offline use, set `MENTOROS_EMBEDDING_CACHE` to the absolute path of a complete Transformers.js cache containing `Xenova/all-MiniLM-L6-v2/` and restart the frontend. Remote embedding providers receive the chunks and queries they process.
+
+On small screens, switch between the research and chat panels. Before updating, stop the frontend and copy the private `src/frontend/data/` folder. Research archives and figure images also use the current browser's site storage. Save important material separately before changing browsers or clearing site data.
 
 For existing installations, replace port 6000 in both backend URLs in `src/frontend/.env.local` with the new default `http://127.0.0.1:8000` and restart both services.
 

@@ -1,87 +1,74 @@
-import { ChatbotUIContext } from "@/context/context"
-import {
-  type UIEventHandler,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState
-} from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
-export const useScroll = () => {
-  const { isGenerating, chatMessages } = useContext(ChatbotUIContext)
-
-  const messagesStartRef = useRef<HTMLDivElement>(null)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const isAutoScrolling = useRef(false)
-
-  const [isAtTop, setIsAtTop] = useState(false)
+export const useScroll = (ready: boolean) => {
+  const viewport = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true)
+  const lastHeight = useRef(0)
+  const lastWidth = useRef(0)
+  const [isAtTop, setIsAtTop] = useState(true)
   const [isAtBottom, setIsAtBottom] = useState(true)
-  const [userScrolled, setUserScrolled] = useState(false)
   const [isOverflowing, setIsOverflowing] = useState(false)
 
-  useEffect(() => {
-    setUserScrolled(false)
-
-    if (!isGenerating && userScrolled) {
-      setUserScrolled(false)
-    }
-  }, [isGenerating])
-
-  useEffect(() => {
-    if (isGenerating && !userScrolled) {
-      scrollToBottom()
-    }
-  }, [chatMessages])
-
-  const handleScroll: UIEventHandler<HTMLDivElement> = useCallback(e => {
-    const target = e.target as HTMLDivElement
-    const bottom =
-      Math.round(target.scrollHeight) - Math.round(target.scrollTop) ===
-      Math.round(target.clientHeight)
+  const measure = useCallback((el: HTMLDivElement) => {
+    const bottom = el.scrollHeight - el.clientHeight - el.scrollTop <= 2
+    pinned.current = bottom
+    lastWidth.current = el.clientWidth
+    lastHeight.current = el.clientHeight
     setIsAtBottom(bottom)
-
-    const top = target.scrollTop === 0
-    setIsAtTop(top)
-
-    if (!bottom && !isAutoScrolling.current) {
-      setUserScrolled(true)
-    } else {
-      setUserScrolled(false)
-    }
-
-    const isOverflow = target.scrollHeight > target.clientHeight
-    setIsOverflowing(isOverflow)
+    setIsAtTop(el.scrollTop <= 1)
+    setIsOverflowing(el.scrollHeight > el.clientHeight + 2)
   }, [])
+
+  const handleScroll = useCallback(() => {
+    const el = viewport.current
+    // A hidden tab has no size. A resize is reconciled by the observer, so
+    // neither should be mistaken for the reader deliberately scrolling up.
+    if (
+      !el ||
+      !el.clientHeight ||
+      el.clientWidth !== lastWidth.current ||
+      el.clientHeight !== lastHeight.current
+    )
+      return
+    measure(el)
+  }, [measure])
+
+  useEffect(() => {
+    const el = viewport.current
+    const body = content.current
+    if (!ready || !el || !body) return
+    pinned.current = true
+    const adjust = () => {
+      if (!el.clientHeight) return
+      if (pinned.current) el.scrollTop = el.scrollHeight
+      measure(el)
+    }
+    adjust()
+    // This also covers delayed images, streaming replies, orientation changes
+    // and a growing composer without scheduling work for each incoming token.
+    const observer = new ResizeObserver(adjust)
+    observer.observe(el)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [ready, measure])
 
   const scrollToTop = useCallback(() => {
-    if (messagesStartRef.current) {
-      messagesStartRef.current.scrollIntoView({ behavior: "instant" })
-    }
+    if (viewport.current) viewport.current.scrollTop = 0
   }, [])
-
   const scrollToBottom = useCallback(() => {
-    isAutoScrolling.current = true
-
-    setTimeout(() => {
-      if (messagesEndRef.current) {
-        messagesEndRef.current.scrollIntoView({ behavior: "instant" })
-      }
-
-      isAutoScrolling.current = false
-    }, 100)
+    const el = viewport.current
+    if (el) el.scrollTop = el.scrollHeight
   }, [])
 
   return {
-    messagesStartRef,
-    messagesEndRef,
+    viewport,
+    content,
     isAtTop,
     isAtBottom,
-    userScrolled,
     isOverflowing,
     handleScroll,
     scrollToTop,
-    scrollToBottom,
-    setIsAtBottom
+    scrollToBottom
   }
 }

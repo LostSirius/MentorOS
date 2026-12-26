@@ -110,11 +110,10 @@ export const ReviewResearchPage: FC = () => {
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const writingContent = writingSession?.current?.content || ""
   useEffect(() => {
-    if (manuscriptDirty) return
-    const content = writingSession?.current?.content || ""
-    setManuscript(content)
-  }, [writingSession?.current?.createdAt, writingSession?.current?.content, manuscriptDirty])
+    if (!manuscriptDirty) setManuscript(writingContent)
+  }, [writingContent, manuscriptDirty])
 
   const filteredChecklist = useMemo(
     () => (report ? filterChecklist(report.checklist, severityFilter) : []),
@@ -570,7 +569,7 @@ export const ReviewResearchPage: FC = () => {
                     <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                       {p.name}
                     </h3>
-                    <div className="grid gap-3 sm:grid-cols-3 text-[12px]">
+                    <div className="grid gap-3 text-[12px] sm:grid-cols-3">
                       <div>
                         <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
                           {t("research.review.strengths")}
@@ -621,10 +620,10 @@ export const ReviewResearchPage: FC = () => {
                   <table className="w-full min-w-[520px] text-left text-[12px]">
                     <thead>
                       <tr className="border-b border-stone-200 text-[10px] uppercase tracking-wide text-stone-400 dark:border-white/10">
-                        <th className="px-2 py-2">{t("research.review.colConfirm")}</th>
-                        <th className="px-2 py-2">{t("research.review.colId")}</th>
-                        <th className="px-2 py-2">{t("research.review.colStance")}</th>
-                        <th className="px-2 py-2">{t("research.review.colAction")}</th>
+                        <th className="p-2">{t("research.review.colConfirm")}</th>
+                        <th className="p-2">{t("research.review.colId")}</th>
+                        <th className="p-2">{t("research.review.colStance")}</th>
+                        <th className="p-2">{t("research.review.colAction")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -633,7 +632,7 @@ export const ReviewResearchPage: FC = () => {
                           key={`${r.reviewPointId}-${i}`}
                           className="border-b border-stone-100 dark:border-white/[0.05]"
                         >
-                          <td className="px-2 py-2">
+                          <td className="p-2">
                             <input
                               type="checkbox"
                               checked={Boolean(r.confirmed)}
@@ -644,10 +643,10 @@ export const ReviewResearchPage: FC = () => {
                               }
                             />
                           </td>
-                          <td className="px-2 py-2 font-mono text-[11px]">
+                          <td className="p-2 font-mono text-[11px]">
                             {r.reviewPointId}
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="p-2">
                             <select
                               value={r.stance}
                               onChange={e =>
@@ -668,7 +667,7 @@ export const ReviewResearchPage: FC = () => {
                               </option>
                             </select>
                           </td>
-                          <td className="px-2 py-2">
+                          <td className="p-2">
                             <input
                               value={r.action}
                               onChange={e =>

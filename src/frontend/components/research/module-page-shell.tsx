@@ -13,7 +13,7 @@ export const ModulePageShell: FC<{
   return (
     <div
       className={cn(
-        "relative h-full min-h-0 w-full overflow-y-auto bg-[#f7f6f2] dark:bg-[#0b0d10]",
+        "relative size-full min-h-0 overflow-y-auto bg-[#f7f6f2] dark:bg-[#0b0d10]",
         className
       )}
     >

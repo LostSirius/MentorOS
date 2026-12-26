@@ -537,7 +537,7 @@ export const LiteratureResearchPage: FC = () => {
               />
             </div>
 
-            <div className="mt-2.5 flex flex-col gap-2.5 border-t border-stone-100 pt-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.05]">
+            <div className="mt-2.5 flex flex-col gap-2.5 border-t border-stone-100 pt-2.5 dark:border-white/[0.05] sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className="text-[10px] font-medium uppercase tracking-wide text-stone-400">
                   {t("research.literature.paperCount")}
@@ -550,7 +550,7 @@ export const LiteratureResearchPage: FC = () => {
                       setMaxPapers(n)
                       setCustomPapersInput("")
                     }}
-                    className={`min-w-[2.25rem] rounded-lg px-2 py-1 text-xs font-medium transition ${
+                    className={`min-w-9 rounded-lg px-2 py-1 text-xs font-medium transition ${
                       maxPapers === n && !customPapersInput
                         ? "bg-stone-900 text-white dark:bg-sky-400 dark:text-stone-950"
                         : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 dark:border-white/10 dark:bg-white/5 dark:text-white/60"
@@ -1008,7 +1008,7 @@ export const LiteratureResearchPage: FC = () => {
                         className="relative flex gap-3 pb-5 last:pb-0"
                       >
                         {i < result.timeline.length - 1 ? (
-                          <div className="absolute left-[7px] top-3.5 bottom-0 w-px bg-stone-200 dark:bg-white/10" />
+                          <div className="absolute bottom-0 left-[7px] top-3.5 w-px bg-stone-200 dark:bg-white/10" />
                         ) : null}
                         <div className="relative z-10 mt-1 size-3.5 shrink-0 rounded-full border-2 border-sky-700 bg-white dark:border-sky-400 dark:bg-[#12151a]" />
                         <div className="min-w-0 flex-1">

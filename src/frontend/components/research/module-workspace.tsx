@@ -32,6 +32,7 @@ import {
   useEffect,
   useState
 } from "react"
+import { useCompactViewport } from "@/lib/hooks/use-compact-viewport"
 import { ArchiveSidebar } from "./archive-sidebar"
 import { ExperimentResearchPage } from "./experiment-research-page"
 import { FiguresResearchPage } from "./figures-research-page"
@@ -46,6 +47,9 @@ import { WritingResearchPage } from "./writing-research-page"
 export const ModuleWorkspace: FC = () => {
   const [active, setActive] = useState<ResearchModuleId>(DEFAULT_RESEARCH_MODULE)
   const [archiveCollapsed, setArchiveCollapsed] = useState(false)
+  const compact = useCompactViewport()
+  const [mobileArchive, setMobileArchive] = useState(false)
+  const archiveOpen = compact && mobileArchive
   const [activeArchiveId, setActiveArchiveId] = useState<string | null>(null)
   const [sessionRevision, setSessionRevision] = useState(0)
   /** False until LS hydrate finishes — blocks autosave from wiping archives */
@@ -102,6 +106,7 @@ export const ModuleWorkspace: FC = () => {
   ])
 
   const selectModule = useCallback((id: ResearchModuleId) => {
+    setMobileArchive(false)
     startTransition(() => {
       setMounted(prev => {
         const next = new Set(prev)
@@ -257,12 +262,19 @@ export const ModuleWorkspace: FC = () => {
     mounted.has(id) ? (active === id ? "block" : "hidden") : "hidden"
 
   return (
-    <div className="flex h-full min-w-0 flex-1 overflow-hidden">
-      <ModuleNav active={active} onSelect={selectModule} />
+    <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
+      <ModuleNav
+        active={active}
+        onSelect={selectModule}
+        archiveOpen={archiveOpen}
+        onToggleArchive={() => setMobileArchive(v => !v)}
+      />
 
       <ArchiveSidebar
-        collapsed={archiveCollapsed}
-        onCollapsedChange={setArchiveCollapsed}
+        compact={compact}
+        visible={!compact || archiveOpen}
+        collapsed={!compact && archiveCollapsed}
+        onCollapsedChange={compact ? () => setMobileArchive(false) : setArchiveCollapsed}
         activeArchiveId={activeArchiveId}
         onActiveArchiveChange={setActiveArchiveId}
         captureSnapshot={captureSnapshot}
@@ -272,7 +284,7 @@ export const ModuleWorkspace: FC = () => {
         archiveReady={archiveReady}
       />
 
-      <div className="relative min-w-0 flex-1 overflow-hidden">
+      <div className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", archiveOpen && "hidden")}>
         {mounted.has("overview") ? (
           <div className={cn("h-full", show("overview"))}>
             <OverviewResearchPage

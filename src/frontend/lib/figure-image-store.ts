@@ -121,6 +121,14 @@ export function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([decodeURIComponent(data)], { type: mime })
 }
 
+// A request may succeed and the transaction still abort, for example on quota.
+function committed(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error ?? new Error("Image transaction was aborted"))
+  })
+}
+
 export async function putFigureImageBlob(
   blob: Blob,
   mime?: string,
@@ -136,7 +144,8 @@ export async function putFigureImageBlob(
   const db = await openDb()
   try {
     const tx = db.transaction(STORE, "readwrite")
-    await reqToPromise(tx.objectStore(STORE).put(record))
+    tx.objectStore(STORE).put(record)
+    await committed(tx)
   } finally {
     db.close()
   }
@@ -182,7 +191,8 @@ export async function deleteFigureImage(key: string): Promise<void> {
   const db = await openDb()
   try {
     const tx = db.transaction(STORE, "readwrite")
-    await reqToPromise(tx.objectStore(STORE).delete(key))
+    tx.objectStore(STORE).delete(key)
+    await committed(tx)
   } finally {
     db.close()
   }
@@ -195,7 +205,8 @@ export async function deleteFigureImages(keys: string[]): Promise<void> {
   try {
     const tx = db.transaction(STORE, "readwrite")
     const store = tx.objectStore(STORE)
-    await Promise.all(unique.map(k => reqToPromise(store.delete(k))))
+    for (const key of unique) store.delete(key)
+    await committed(tx)
   } finally {
     db.close()
   }

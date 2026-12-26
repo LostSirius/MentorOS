@@ -1,6 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import { useCompactViewport } from "@/lib/hooks/use-compact-viewport"
 
 const DesktopPetLayer = dynamic(
   () =>
@@ -12,5 +13,6 @@ const DesktopPetLayer = dynamic(
 
 /** Client-only host so pet chunks stay out of the root RSC graph. */
 export function DesktopPetHost() {
-  return <DesktopPetLayer />
+  const compact = useCompactViewport()
+  return compact ? null : <DesktopPetLayer />
 }

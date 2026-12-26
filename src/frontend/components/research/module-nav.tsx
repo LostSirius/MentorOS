@@ -4,6 +4,7 @@ import { moduleAccent } from "@/lib/research-module-accents"
 import { RESEARCH_MODULES, ResearchModuleId } from "@/lib/research-modules"
 import { cn } from "@/lib/utils"
 import {
+  IconArchive,
   IconBook2,
   IconBulb,
   IconFileText,
@@ -30,85 +31,138 @@ const ICONS: Record<ResearchModuleId, typeof IconBook2> = {
 }
 
 interface ModuleNavProps {
+  archiveOpen: boolean
+  onToggleArchive: () => void
   active: ResearchModuleId
   onSelect: (id: ResearchModuleId) => void
 }
 
-export const ModuleNav: FC<ModuleNavProps> = ({ active, onSelect }) => {
+export const ModuleNav: FC<ModuleNavProps> = ({
+  active,
+  onSelect,
+  archiveOpen,
+  onToggleArchive
+}) => {
   const { t } = useTranslation()
 
   return (
-    <nav className="flex h-full w-[88px] shrink-0 flex-col items-center gap-1 border-r border-gray-200 bg-white/80 py-3 backdrop-blur-md dark:border-white/[0.06] dark:bg-[#0c0c12]/95">
-      <button
-        type="button"
-        onClick={() => onSelect("overview")}
-        aria-label="MentorOS overview"
-        className="mb-3 flex w-[80px] flex-col items-center gap-1 rounded-xl px-1 py-1.5 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/70"
+    <>
+      <nav
+        aria-label={t("research.load.researchTab")}
+        className="flex shrink-0 items-center gap-2 border-b px-3 py-2 xl:hidden"
       >
-        <span className="relative flex h-12 w-12 items-center justify-center overflow-hidden">
-          <Image
-            src="/logo-mark.png"
-            alt=""
-            width={590}
-            height={455}
-            priority
-            className="h-full w-full object-contain object-center"
-          />
-        </span>
-        <span className="relative h-4 w-[76px] overflow-hidden">
-          <Image
-            src="/logo-wordmark.png"
-            alt="MentorOS"
-            width={809}
-            height={159}
-            priority
-            className="h-full w-full object-contain object-center"
-          />
-        </span>
-      </button>
-
-      <div className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-1.5">
-        {RESEARCH_MODULES.map(mod => {
-          const Icon = ICONS[mod.id]
-          const isActive = active === mod.id
-          const disabled = mod.status === "coming"
-          const accent = moduleAccent(mod.id)
-          const label = t(`research.modules.${mod.id}.label`)
-          const short = t(`research.modules.${mod.id}.short`)
-          const suffix =
-            mod.status === "placeholder"
-              ? t("research.nav.placeholder")
-              : disabled
-                ? t("research.nav.coming")
-                : ""
-          return (
-            <button
+        <select
+          value={archiveOpen ? "" : active}
+          aria-label={t("research.load.module")}
+          className="h-10 min-w-0 flex-1 rounded-lg border bg-white px-2 text-sm font-medium dark:bg-stone-900"
+          onChange={event => onSelect(event.target.value as ResearchModuleId)}
+        >
+          {archiveOpen && (
+            <option value="" disabled>
+              {t("research.load.module")}
+            </option>
+          )}
+          {RESEARCH_MODULES.map(mod => (
+            <option
               key={mod.id}
-              type="button"
-              title={`${label}${suffix}`}
-              disabled={disabled}
-              onClick={() => onSelect(mod.id)}
-              className={cn(
-                "group relative flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center transition",
-                isActive
-                  ? cn(accent.navActive, "!text-white")
-                  : "text-gray-600 hover:bg-gray-100 dark:text-white/65 dark:hover:bg-white/[0.06]",
-                disabled && "cursor-not-allowed opacity-40 hover:bg-transparent"
-              )}
+              value={mod.id}
+              disabled={mod.status === "coming"}
             >
-              <Icon size={22} stroke={1.5} />
-              <span className="text-[10px] font-medium leading-tight">{short}</span>
-              {mod.status === "placeholder" && !isActive && (
-                <span className="absolute right-1 top-1 size-1.5 rounded-full bg-amber-400" />
-              )}
-            </button>
-          )
-        })}
-      </div>
+              {t(`research.modules.${mod.id}.label`)}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className={cn(
+            "flex h-10 shrink-0 items-center gap-1 rounded-lg border px-3 text-xs",
+            archiveOpen && "bg-teal-500/10 text-teal-700 dark:text-teal-200"
+          )}
+          aria-expanded={archiveOpen}
+          aria-controls="research-archives"
+          onClick={onToggleArchive}
+        >
+          <IconArchive size={16} />
+          {t("research.archive.short")}
+        </button>
+        <ProfileSettings variant="header" defaultTab="keys" />
+      </nav>
+      <nav className="hidden h-full w-[88px] shrink-0 flex-col items-center gap-1 border-r border-gray-200 bg-white/80 py-3 backdrop-blur-md dark:border-white/[0.06] dark:bg-[#0c0c12]/95 xl:flex">
+        <button
+          type="button"
+          onClick={() => onSelect("overview")}
+          aria-label="MentorOS overview"
+          className="mb-3 flex w-[80px] flex-col items-center gap-1 rounded-xl px-1 py-1.5 transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/70"
+        >
+          <span className="relative flex size-12 items-center justify-center overflow-hidden">
+            <Image
+              src="/logo-mark.png"
+              alt=""
+              width={590}
+              height={455}
+              priority
+              className="size-full object-contain object-center"
+            />
+          </span>
+          <span className="relative h-4 w-[76px] overflow-hidden">
+            <Image
+              src="/logo-wordmark.png"
+              alt="MentorOS"
+              width={809}
+              height={159}
+              priority
+              className="size-full object-contain object-center"
+            />
+          </span>
+        </button>
 
-      <div className="mt-auto w-full border-t border-gray-200/80 px-1.5 pt-2 dark:border-white/[0.06]">
-        <ProfileSettings variant="nav" defaultTab="keys" />
-      </div>
-    </nav>
+        <div className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-1.5">
+          {RESEARCH_MODULES.map(mod => {
+            const Icon = ICONS[mod.id]
+            const isActive = active === mod.id
+            const disabled = mod.status === "coming"
+            const accent = moduleAccent(mod.id)
+            const label = t(`research.modules.${mod.id}.label`)
+            const short = t(`research.modules.${mod.id}.short`)
+            const suffix =
+              mod.status === "placeholder"
+                ? t("research.nav.placeholder")
+                : disabled
+                  ? t("research.nav.coming")
+                  : ""
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                title={`${label}${suffix}`}
+                disabled={disabled}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => onSelect(mod.id)}
+                className={cn(
+                  "group relative flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center transition",
+                  isActive
+                    ? cn(accent.navActive, "!text-white")
+                    : "text-gray-600 hover:bg-gray-100 dark:text-white/65 dark:hover:bg-white/[0.06]",
+                  disabled &&
+                    "cursor-not-allowed opacity-40 hover:bg-transparent"
+                )}
+              >
+                <Icon size={22} stroke={1.5} />
+                <span className="text-[10px] font-medium leading-tight">
+                  {short}
+                </span>
+                {mod.status === "placeholder" && !isActive && (
+                  <span className="absolute right-1 top-1 size-1.5 rounded-full bg-amber-400" />
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-auto w-full border-t border-gray-200/80 px-1.5 pt-2 dark:border-white/[0.06]">
+          <ProfileSettings variant="nav" defaultTab="keys" />
+        </div>
+      </nav>
+    </>
   )
 }

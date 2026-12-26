@@ -73,12 +73,12 @@ export const WorkspaceSettings: FC<WorkspaceSettingsProps> = ({}) => {
       )?.base64 || ""
 
     setImageLink(workspaceImage)
-  }, [workspaceImages])
+  }, [workspaceImages, selectedWorkspace?.image_path])
 
   const handleSave = async () => {
     if (!selectedWorkspace) return
 
-    let imagePath = ""
+    let imagePath = selectedWorkspace.image_path
 
     if (selectedImage) {
       imagePath = await uploadWorkspaceImage(selectedWorkspace, selectedImage)
@@ -120,11 +120,11 @@ export const WorkspaceSettings: FC<WorkspaceSettingsProps> = ({}) => {
 
     if (
       defaultChatSettings.model &&
-      defaultChatSettings.prompt &&
-      defaultChatSettings.temperature &&
-      defaultChatSettings.contextLength &&
-      defaultChatSettings.includeProfileContext &&
-      defaultChatSettings.includeWorkspaceInstructions &&
+      defaultChatSettings.prompt != null &&
+      defaultChatSettings.temperature != null &&
+      defaultChatSettings.contextLength != null &&
+      defaultChatSettings.includeProfileContext != null &&
+      defaultChatSettings.includeWorkspaceInstructions != null &&
       defaultChatSettings.embeddingsProvider
     ) {
       setChatSettings({
@@ -142,6 +142,7 @@ export const WorkspaceSettings: FC<WorkspaceSettingsProps> = ({}) => {
     }
 
     setIsOpen(false)
+    setSelectedImage(null)
     setSelectedWorkspace(updatedWorkspace)
     setWorkspaces(workspaces => {
       return workspaces.map(workspace => {

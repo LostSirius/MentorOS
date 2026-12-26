@@ -26,7 +26,7 @@ import {
 } from "@/types"
 import { AssistantImage } from "@/types/images/assistant-image"
 import { VALID_ENV_KEYS } from "@/types/valid-keys"
-import { FC, useEffect, useState } from "react"
+import { FC, useEffect, useRef, useState } from "react"
 
 interface GlobalStateProps {
   children: React.ReactNode
@@ -88,8 +88,9 @@ export const GlobalState: FC<GlobalStateProps> = ({ children }) => {
   // ACTIVE CHAT STORE
   const [isGenerating, setIsGenerating] = useState<boolean>(false)
   const [firstTokenReceived, setFirstTokenReceived] = useState<boolean>(false)
-  const [abortController, setAbortController] =
-    useState<AbortController | null>(null)
+  const chatRequest = useRef<AbortController | null>(null)
+  const loadedChatRoute = useRef<string | null>(null)
+  const loadedWorkspace = useRef<string | null>(null)
 
   // ATTACHMENTS STORE
   const [chatFiles, setChatFiles] = useState<ChatFile[]>([])
@@ -108,7 +109,10 @@ export const GlobalState: FC<GlobalStateProps> = ({ children }) => {
 
   useEffect(() => {
     ;(async () => {
-      const profile = await fetchStartingData()
+      const profile = await fetchStartingData().catch(() => {
+        // The workspace route reports an unreadable database and offers recovery.
+        return null
+      })
 
       if (profile) {
         const hostedModelRes = await fetchHostedModels(profile)
@@ -246,8 +250,9 @@ export const GlobalState: FC<GlobalStateProps> = ({ children }) => {
         setIsGenerating,
         firstTokenReceived,
         setFirstTokenReceived,
-        abortController,
-        setAbortController,
+        chatRequest,
+        loadedChatRoute,
+        loadedWorkspace,
 
         // ATTACHMENT STORE
         chatFiles,

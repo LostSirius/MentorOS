@@ -63,7 +63,7 @@ interface EvalCacheEntry {
 }
 
 function hashIdea(idea: string): string {
-  const trimmed = idea.trim().slice(0, 2000)
+  const trimmed = idea.trim()
   let h = 0
   for (let i = 0; i < trimmed.length; i++) {
     h = ((h << 5) - h + trimmed.charCodeAt(i)) | 0
@@ -74,7 +74,21 @@ function hashIdea(idea: string): string {
 function loadCache(): Record<string, EvalCacheEntry> {
   try {
     const raw = localStorage.getItem(CACHE_KEY)
-    return raw ? JSON.parse(raw) : {}
+    const data = raw ? JSON.parse(raw) : {}
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {}
+    return Object.fromEntries(
+      Object.entries(data as Record<string, EvalCacheEntry>).filter(
+        ([, row]) =>
+          Number.isFinite(row?.timestamp) &&
+          DIMENSIONS.every(
+            dim =>
+              Number.isFinite(row.scores?.[dim]) &&
+              row.scores[dim] >= 0 &&
+              row.scores[dim] <= MAX_VALUE &&
+              typeof row.suggestions?.[dim] === "string"
+          )
+      )
+    )
   } catch {
     return {}
   }
@@ -86,7 +100,9 @@ function saveToCache(key: string, entry: EvalCacheEntry) {
     cache[key] = entry
     const keys = Object.keys(cache)
     if (keys.length > CACHE_MAX) {
-      const oldest = keys.sort((a, b) => cache[a].timestamp - cache[b].timestamp)
+      const oldest = keys.sort(
+        (a, b) => cache[a].timestamp - cache[b].timestamp
+      )
       for (let i = 0; i < keys.length - CACHE_MAX; i++) {
         delete cache[oldest[i]]
       }
@@ -102,14 +118,46 @@ function getFromCache(key: string): EvalCacheEntry | null {
 
 export const InteractiveRadarChart: FC = () => {
   const { t } = useTranslation()
-  const { radarValues, setRadarValues, currentIdea, apiKey } = useContext(CopilotContext)
-  const { chatSettings, models, availableHostedModels, availableLocalModels, availableOpenRouterModels } =
-    useContext(ChatbotUIContext)
+  const { radarValues, setRadarValues, currentIdea, apiKey } =
+    useContext(CopilotContext)
+  const {
+    chatSettings,
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels
+  } = useContext(ChatbotUIContext)
 
   const svgRef = useRef<SVGSVGElement>(null)
   const [hoveredDim, setHoveredDim] = useState<keyof RadarValues | null>(null)
   const [animatedScore, setAnimatedScore] = useState(0)
-  const [suggestions, setSuggestions] = useState<Record<keyof RadarValues, string>>({
+  const latestScore = useRef(0)
+  const [retry, setRetry] = useState(0)
+  const { provider, customModelId } = chatSettings
+    ? resolveModelProvider(
+        chatSettings.model,
+        models,
+        availableHostedModels,
+        availableLocalModels,
+        availableOpenRouterModels
+      )
+    : { provider: "", customModelId: undefined }
+  const cacheKey = hashIdea(
+    JSON.stringify([provider, customModelId, chatSettings, currentIdea.trim()])
+  )
+  const refresh = () => {
+    try {
+      const cache = loadCache()
+      delete cache[cacheKey]
+      localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+    } catch {
+      // Session-only operation is supported when storage is unavailable.
+    }
+    setRetry(value => value + 1)
+  }
+  const [suggestions, setSuggestions] = useState<
+    Record<keyof RadarValues, string>
+  >({
     feasibility: "",
     novelty: "",
     impact: "",
@@ -120,12 +168,19 @@ export const InteractiveRadarChart: FC = () => {
   const [error, setError] = useState<string | null>(null)
   const [cached, setCached] = useState(false)
 
-  function fallbackSuggestions(idea: string): Record<keyof RadarValues, string> {
+  function fallbackSuggestions(
+    idea: string
+  ): Record<keyof RadarValues, string> {
     const core = idea.trim().toLowerCase()
-    const hasMethod = /method|algorithm|approach|framework|model|network|architecture/.test(core)
+    const hasMethod =
+      /method|algorithm|approach|framework|model|network|architecture/.test(
+        core
+      )
     const hasData = /dataset|data|benchmark|corpus/.test(core)
     const hasMetric = /accuracy|f1|bleu|rouge|map|score|metric/.test(core)
-    const hasComparison = /compare|vs|baseline|existing|prior|previous/.test(core)
+    const hasComparison = /compare|vs|baseline|existing|prior|previous/.test(
+      core
+    )
 
     return {
       feasibility: hasMethod
@@ -140,14 +195,11 @@ export const InteractiveRadarChart: FC = () => {
       significance: hasData
         ? "Clarify why this dataset or task matters. Cite domain-specific statistics on the problem scale."
         : "Ground the problem in a specific domain or application. Reference surveys or reports on problem prevalence.",
-      clarity: core.length > 100
-        ? "Break the idea into objective, method, and expected outcome. Remove ambiguities in scope and assumptions."
-        : "Expand with concrete details: input, process, and output. Define scope boundaries and assumptions."
+      clarity:
+        core.length > 100
+          ? "Break the idea into objective, method, and expected outcome. Remove ambiguities in scope and assumptions."
+          : "Expand with concrete details: input, process, and output. Define scope boundaries and assumptions."
     }
-  }
-
-  function fallbackScores(): RadarValues {
-    return { feasibility: 6, novelty: 6, impact: 6, significance: 6, clarity: 6 }
   }
 
   const angleStep = 360 / DIMENSIONS.length
@@ -169,23 +221,27 @@ export const InteractiveRadarChart: FC = () => {
 
   useEffect(() => {
     const target = computeScore(radarValues)
-    const step = (target - animatedScore) / 10
-    let current = animatedScore
+    const start = latestScore.current
+    if (target === start) return
+    let frame = 0
     const interval = setInterval(() => {
-      current += step
-      if (Math.abs(current - target) < 0.05) {
-        current = target
-        clearInterval(interval)
-      }
-      setAnimatedScore(Math.round(current * 10) / 10)
+      frame++
+      const value = start + (target - start) * (frame / 10)
+      latestScore.current = Math.round(value * 10) / 10
+      setAnimatedScore(latestScore.current)
+      if (frame >= 10) clearInterval(interval)
     }, 30)
     return () => clearInterval(interval)
-  }, [radarValues])
+  }, [radarValues, computeScore])
 
   useEffect(() => {
-    if (!currentIdea.trim() || !chatSettings) return
+    if (!currentIdea.trim() || !chatSettings) {
+      setIsLoading(false)
+      setCached(false)
+      setError(null)
+      return
+    }
 
-    const cacheKey = hashIdea(currentIdea)
     const hit = getFromCache(cacheKey)
     if (hit) {
       setRadarValues(hit.scores)
@@ -201,15 +257,13 @@ export const InteractiveRadarChart: FC = () => {
     setIsLoading(true)
     setError(null)
 
-    const { provider, customModelId } = resolveModelProvider(
-      chatSettings.model,
-      models,
-      availableHostedModels,
-      availableLocalModels,
-      availableOpenRouterModels
+    generateEvaluator(
+      currentIdea,
+      chatSettings,
+      provider,
+      customModelId,
+      apiKey
     )
-
-    generateEvaluator(currentIdea, chatSettings, provider, customModelId, apiKey)
       .then(result => {
         if (cancelled) return
         setRadarValues(result.scores)
@@ -222,9 +276,10 @@ export const InteractiveRadarChart: FC = () => {
       })
       .catch((err: Error) => {
         if (cancelled) return
-        setRadarValues(fallbackScores())
         setSuggestions(fallbackSuggestions(currentIdea))
-        setError(err.message || "AI evaluation failed. Using rule-based fallback.")
+        setError(
+          err.message || "Evaluation unavailable. No score was generated."
+        )
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false)
@@ -233,7 +288,16 @@ export const InteractiveRadarChart: FC = () => {
     return () => {
       cancelled = true
     }
-  }, [currentIdea, chatSettings])
+  }, [
+    apiKey,
+    currentIdea,
+    chatSettings,
+    cacheKey,
+    provider,
+    customModelId,
+    retry,
+    setRadarValues
+  ])
 
   const gridLines = Array.from({ length: LEVELS }, (_, i) => {
     const level = ((i + 1) / LEVELS) * MAX_VALUE
@@ -253,20 +317,31 @@ export const InteractiveRadarChart: FC = () => {
     dataPoints.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ") +
     " Z"
 
+  if (!currentIdea.trim() || !chatSettings) return null
+  if (error) {
+    return (
+      <div className="space-y-3 text-sm">
+        <p role="alert">{error}</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {DIMENSIONS.map(dim => (
+            <li key={dim}>{suggestions[dim]}</li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="rounded border px-3 py-2"
+          onClick={refresh}
+        >
+          {t("Re-evaluate")}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col items-center">
-      {error && (
-        <div className="mb-3 w-full max-w-sm rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-          {error}
-        </div>
-      )}
       <div className="relative">
-        <svg
-          ref={svgRef}
-          width={320}
-          height={320}
-          className="select-none"
-        >
+        <svg ref={svgRef} width={320} height={320} className="select-none">
           <defs>
             <radialGradient id="radar-area-gradient" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#a855f7" stopOpacity="0.3" />
@@ -438,40 +513,7 @@ export const InteractiveRadarChart: FC = () => {
             </span>
           )}
           <button
-            onClick={() => {
-              const key = hashIdea(currentIdea)
-              try {
-                const cache = loadCache()
-                delete cache[key]
-                localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
-              } catch {}
-              setCached(false)
-              setIsLoading(true)
-              setError(null)
-              const { provider, customModelId } = resolveModelProvider(
-                chatSettings!.model,
-                models,
-                availableHostedModels,
-                availableLocalModels,
-                availableOpenRouterModels
-              )
-              generateEvaluator(currentIdea, chatSettings!, provider, customModelId, apiKey)
-                .then(result => {
-                  setRadarValues(result.scores)
-                  setSuggestions(result.suggestions)
-                  saveToCache(hashIdea(currentIdea), {
-                    scores: result.scores,
-                    suggestions: result.suggestions,
-                    timestamp: Date.now()
-                  })
-                })
-                .catch((err: Error) => {
-                  setRadarValues(fallbackScores())
-                  setSuggestions(fallbackSuggestions(currentIdea))
-                  setError(err.message || "AI evaluation failed.")
-                })
-                .finally(() => setIsLoading(false))
-            }}
+            onClick={refresh}
             disabled={isLoading}
             className="flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1 text-[10px] font-medium text-gray-500 transition-colors hover:bg-violet-500/10 hover:text-violet-500 disabled:opacity-50 dark:bg-white/5 dark:text-white/40 dark:hover:bg-violet-500/10 dark:hover:text-violet-400"
           >
@@ -510,7 +552,8 @@ export const InteractiveRadarChart: FC = () => {
             <p className="text-xs leading-relaxed text-gray-600 dark:text-white/70">
               {isLoading
                 ? "Generating AI-powered suggestions..."
-                : suggestions[hoveredDim] || "Hover to see AI-generated advice for this dimension."}
+                : suggestions[hoveredDim] ||
+                  "Hover to see AI-generated advice for this dimension."}
             </p>
           </motion.div>
         )}

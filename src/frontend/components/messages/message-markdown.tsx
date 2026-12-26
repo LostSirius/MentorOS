@@ -1,4 +1,5 @@
 import React, { FC } from "react"
+import Image from "next/image"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import { MessageCodeBlock } from "./message-codeblock"
@@ -11,20 +12,27 @@ interface MessageMarkdownProps {
 export const MessageMarkdown: FC<MessageMarkdownProps> = ({ content }) => {
   return (
     <MessageMarkdownMemoized
-      className="prose dark:prose-invert prose-p:leading-relaxed prose-pre:p-0 min-w-full space-y-6 break-words"
+      className="prose min-w-full space-y-6 break-words dark:prose-invert prose-p:leading-relaxed prose-pre:p-0"
       remarkPlugins={[remarkGfm, remarkMath]}
       components={{
         p({ children }) {
           return <p className="mb-2 last:mb-0">{children}</p>
         },
-        img({ node, alt, ...props }) {
+        img({ src, alt, title }) {
+          if (!src) return null
+          // Markdown images have unknown dimensions. Keep their natural aspect
+          // ratio and avoid routing local attachments through an image proxy.
           return (
-            <img
-              className="max-w-[67%]"
+            <Image
+              unoptimized
+              src={src}
+              title={title}
+              width={640}
+              height={480}
+              className="size-auto max-w-[67%]"
               alt={alt ?? ""}
               loading="lazy"
-              decoding="async"
-              {...props}
+              referrerPolicy="no-referrer"
             />
           )
         },

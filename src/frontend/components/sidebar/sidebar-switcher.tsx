@@ -113,7 +113,7 @@ export const SidebarSwitcher: FC<SidebarSwitcherProps> = ({
           items={items.map(i => i.contentType)}
           strategy={verticalListSortingStrategy}
         >
-          <TabsList className="bg-background grid h-auto grid-rows-2 gap-1 py-2">
+          <TabsList className="grid h-auto grid-rows-2 gap-1 bg-background py-2">
             {items.map(item => (
               <SidebarSwitchItem
                 key={item.contentType}

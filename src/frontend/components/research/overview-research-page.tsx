@@ -411,6 +411,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
           {t("research.overview.notesTitle")}
         </h2>
         <textarea
+          aria-label={t("research.overview.notesTitle")}
           value={notes}
           onChange={e => onNotesChange(e.target.value)}
           rows={5}

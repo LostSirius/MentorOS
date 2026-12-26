@@ -2,10 +2,7 @@
 
 import { ChatbotUIContext } from "@/context/context"
 import { CopilotContext } from "@/context/copilot-context"
-import {
-  generateDraft,
-  resolveModelProvider
-} from "@/lib/copilot-generator"
+import { generateDraft, resolveModelProvider } from "@/lib/copilot-generator"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   IconAlertCircle,
@@ -15,6 +12,7 @@ import {
 } from "@tabler/icons-react"
 import { FC, useContext, useRef, useCallback, useEffect, useState } from "react"
 import { SelectionPopover } from "./selection-popover"
+import { offlineOutline } from "@/lib/offline-outline"
 
 const CRITIQUE_ICONS = {
   suggestion: IconBulb,
@@ -53,8 +51,13 @@ export const DraftingCanvas: FC = () => {
     apiKey
   } = useContext(CopilotContext)
 
-  const { chatSettings, models, availableHostedModels, availableLocalModels, availableOpenRouterModels } =
-    useContext(ChatbotUIContext)
+  const {
+    chatSettings,
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels
+  } = useContext(ChatbotUIContext)
 
   const paragraphRefs = useRef<(HTMLDivElement | null)[]>([])
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -65,31 +68,14 @@ export const DraftingCanvas: FC = () => {
   const [peerReview, setPeerReview] = useState<string | null>(null)
   const [isReviewing, setIsReviewing] = useState(false)
 
-  function fallbackDraft(idea: string) {
-    const core = idea.trim()
-    const sentences = core.split(/[.!?。！？]+/).filter(s => s.trim().length > 0)
-    const firstSentence = sentences[0] || core
-    const topic = firstSentence.length > 80 ? firstSentence.slice(0, 80) + "..." : firstSentence
-
-    return {
-      paragraphs: [
-        `Recent advances in the field have highlighted the growing importance of ${topic.toLowerCase()}. However, existing approaches remain limited in scope and fail to address critical bottlenecks that hinder practical deployment and scalability.`,
-        `In this paper, we propose a novel framework that systematically addresses ${topic.toLowerCase()}. Our approach decomposes the problem into modular, reusable components, each encapsulating domain-specific expertise and guiding structured reasoning through well-defined pipelines.`,
-        `We ground our methodology in established theoretical frameworks, translating existing tacit knowledge into explicit, reproducible interaction patterns. The proposed framework supports seamless integration across multiple stages of the research lifecycle, from ideation to validation.`,
-        `We evaluate our approach through comprehensive experiments. Quantitative results demonstrate significant improvements over baseline methods, while qualitative analyses reveal the framework's ability to scaffold complex tasks and accelerate research workflows.`,
-        `The contributions of this work are threefold: (1) a formalization of the problem space as composable primitives, (2) an open-source implementation with an extensible architecture, and (3) empirical evidence demonstrating the efficacy of the proposed approach in real-world settings.`
-      ],
-      critiques: [
-        { id: "c1", paragraphIndex: 0, text: "The opening sentence is broad. Consider adding specific citations or recent surveys to ground the claim.", type: "suggestion" as const },
-        { id: "c2", paragraphIndex: 1, text: "Strong structural framing — decomposing into modular components is a clear and defensible contribution pattern.", type: "praise" as const },
-        { id: "c3", paragraphIndex: 3, text: "The evaluation plan lacks specific metrics and dataset names. Define baselines and significance tests before drafting.", type: "issue" as const },
-        { id: "c4", paragraphIndex: 2, text: "Consider citing 2-3 seminal works that directly motivate the theoretical grounding claimed here.", type: "suggestion" as const }
-      ]
-    }
-  }
+  const peerRequest = useRef<AbortController | null>(null)
 
   useEffect(() => {
+    setPeerReview(null)
+    setIsReviewing(false)
+    setActiveHighlight(null)
     if (!currentIdea.trim() || !chatSettings) {
+      setIsLoading(false)
       setParagraphs([
         "Start a conversation with your research idea. The drafting canvas will automatically generate an introduction draft based on your input.",
         "Once an idea is detected, this section will outline the proposed methodology and key technical contributions.",
@@ -118,10 +104,11 @@ export const DraftingCanvas: FC = () => {
       .then(result => {
         if (cancelled) return
         if (result.paragraphs.length === 0) {
-          const fallback = fallbackDraft(currentIdea)
-          setParagraphs(fallback.paragraphs)
-          setLocalCritiques(fallback.critiques)
-          setError("AI returned empty output. Using template fallback.")
+          setParagraphs(offlineOutline(currentIdea))
+          setLocalCritiques([])
+          setError(
+            "No draft was returned. The questions below are an outline only."
+          )
         } else {
           setParagraphs(result.paragraphs)
           setLocalCritiques(result.critiques)
@@ -130,10 +117,12 @@ export const DraftingCanvas: FC = () => {
       })
       .catch((err: Error) => {
         if (cancelled) return
-        const fallback = fallbackDraft(currentIdea)
-        setParagraphs(fallback.paragraphs)
-        setLocalCritiques(fallback.critiques)
-        setError(err.message || "AI generation failed. Using template fallback.")
+        setParagraphs(offlineOutline(currentIdea))
+        setLocalCritiques([])
+        setError(
+          err.message ||
+            "Draft unavailable. The questions below are an outline only."
+        )
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false)
@@ -141,18 +130,25 @@ export const DraftingCanvas: FC = () => {
 
     return () => {
       cancelled = true
+      peerRequest.current?.abort()
     }
-  }, [currentIdea, chatSettings])
+  }, [
+    currentIdea,
+    chatSettings,
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels,
+    apiKey,
+    setActiveHighlight
+  ])
 
-  const scrollToHighlight = useCallback(
-    (paragraphIndex: number) => {
-      const ref = paragraphRefs.current[paragraphIndex]
-      if (ref) {
-        ref.scrollIntoView({ behavior: "smooth", block: "center" })
-      }
-    },
-    []
-  )
+  const scrollToHighlight = useCallback((paragraphIndex: number) => {
+    const ref = paragraphRefs.current[paragraphIndex]
+    if (ref) {
+      ref.scrollIntoView({ behavior: "smooth", block: "center" })
+    }
+  }, [])
 
   const handleTextSelection = useCallback(() => {
     const selection = window.getSelection()
@@ -180,6 +176,9 @@ export const DraftingCanvas: FC = () => {
 
   const runPeerReview = useCallback(async () => {
     if (!chatSettings || paragraphs.length === 0 || isReviewing) return
+    peerRequest.current?.abort()
+    const request = new AbortController()
+    peerRequest.current = request
     setIsReviewing(true)
     try {
       const { provider } = resolveModelProvider(
@@ -190,6 +189,7 @@ export const DraftingCanvas: FC = () => {
         availableOpenRouterModels
       )
       const res = await fetch("/api/scientific-feedback", {
+        signal: request.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -207,11 +207,11 @@ export const DraftingCanvas: FC = () => {
         throw new Error(err.message || `HTTP ${res.status}`)
       }
       const data = await res.json()
-      setPeerReview(data.review || "")
+      if (!request.signal.aborted) setPeerReview(data.review || "")
     } catch (err: any) {
-      setError(err.message || "Peer review failed")
+      if (!request.signal.aborted) setError(err.message || "Peer review failed")
     } finally {
-      setIsReviewing(false)
+      if (!request.signal.aborted) setIsReviewing(false)
     }
   }, [
     chatSettings,
@@ -263,7 +263,9 @@ export const DraftingCanvas: FC = () => {
                 transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                 className="mb-3 size-6 rounded-full border-2 border-violet-500/30 border-t-violet-400"
               />
-              <p className="text-sm">Generating introduction draft with your selected model...</p>
+              <p className="text-sm">
+                Generating introduction draft with your selected model...
+              </p>
             </div>
           ) : (
             paragraphs.map((para, index) => {
@@ -285,7 +287,7 @@ export const DraftingCanvas: FC = () => {
                 >
                   {isHighlighted && (
                     <motion.div
-                      className="absolute -left-2 inset-y-0 w-1 rounded-full"
+                      className="absolute inset-y-0 -left-2 w-1 rounded-full"
                       style={{
                         backgroundColor:
                           critique.type === "suggestion"

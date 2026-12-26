@@ -101,7 +101,7 @@ function FiveDimRadar({
     <div className="flex flex-col items-center gap-3">
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="mx-auto h-56 w-56"
+        className="mx-auto size-56"
         role="img"
         aria-label="Five-dimension scores"
       >

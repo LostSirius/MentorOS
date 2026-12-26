@@ -1,5 +1,15 @@
 import { supabase } from "@/lib/supabase/browser-client"
-import { TablesInsert, TablesUpdate } from "@/supabase/types"
+import { Tables, TablesInsert, TablesUpdate } from "@/supabase/types"
+import type { ChatTurn, SavedTurn } from "@/types/chat-turn"
+
+export class ChatChangedError extends Error {}
+
+export async function commitChatTurn(turn: ChatTurn): Promise<SavedTurn> {
+  const { data, error } = await supabase.rpc("commit_chat_turn", turn)
+  if (error?.code === "CHAT_CHANGED") throw new ChatChangedError(error.message)
+  if (error || !data) throw new Error(error?.message || "Unable to save chat")
+  return data
+}
 
 export const getMessageById = async (messageId: string) => {
   const { data: message } = await supabase
@@ -16,16 +26,17 @@ export const getMessageById = async (messageId: string) => {
 }
 
 export const getMessagesByChatId = async (chatId: string) => {
-  const { data: messages } = await supabase
+  const { data, error } = await supabase
     .from("messages")
-    .select("*")
+    .select("*, file_items (*)")
     .eq("chat_id", chatId)
+    .order("sequence_number", { ascending: true })
 
-  if (!messages) {
-    throw new Error("Messages not found")
-  }
+  if (!data) throw new Error(error?.message || "Cannot load messages")
 
-  return messages
+  return data as (Tables<"messages"> & {
+    file_items: Tables<"file_items">[]
+  })[]
 }
 
 export const createMessage = async (message: TablesInsert<"messages">) => {

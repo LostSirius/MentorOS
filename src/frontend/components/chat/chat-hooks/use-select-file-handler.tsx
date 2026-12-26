@@ -2,7 +2,7 @@ import { ChatbotUIContext } from "@/context/context"
 import { createDocXFile, createFile } from "@/db/files"
 import { LLM_LIST } from "@/lib/models/llm/llm-list"
 import mammoth from "mammoth"
-import { useContext, useEffect, useState } from "react"
+import { useContext } from "react"
 import { toast } from "sonner"
 
 export const ACCEPTED_FILE_TYPES = [
@@ -79,6 +79,8 @@ function isDocxFile(file: File, simplifiedFileType: string): boolean {
 export const useSelectFileHandler = () => {
   const {
     selectedWorkspace,
+    loadedChatRoute,
+    loadedWorkspace,
     profile,
     chatSettings,
     setNewMessageImages,
@@ -88,26 +90,15 @@ export const useSelectFileHandler = () => {
     setUseRetrieval
   } = useContext(ChatbotUIContext)
 
-  const [filesToAccept, setFilesToAccept] = useState(ACCEPTED_FILE_TYPES)
-
-  useEffect(() => {
-    handleFilesToAccept()
-  }, [chatSettings?.model])
-
-  const handleFilesToAccept = () => {
-    const model = chatSettings?.model
-    const FULL_MODEL = LLM_LIST.find(llm => llm.modelId === model)
-
-    if (!FULL_MODEL) return
-
-    setFilesToAccept(
-      FULL_MODEL.imageInput
-        ? `${ACCEPTED_FILE_TYPES},image/*`
-        : ACCEPTED_FILE_TYPES
-    )
-  }
+  const acceptsImages = LLM_LIST.find(
+    llm => llm.modelId === chatSettings?.model
+  )?.imageInput
+  const filesToAccept = acceptsImages
+    ? ACCEPTED_FILE_TYPES + ",image/*"
+    : ACCEPTED_FILE_TYPES
 
   const handleSelectDeviceFile = async (file: File) => {
+    const startingRoute = loadedChatRoute.current
     if (!file) return
 
     if (!profile) {
@@ -119,7 +110,9 @@ export const useSelectFileHandler = () => {
       return
     }
     if (!chatSettings) {
-      toast.error("Chat settings not ready. Please wait a moment and try again.")
+      toast.error(
+        "Chat settings not ready. Please wait a moment and try again."
+      )
       return
     }
 
@@ -173,6 +166,7 @@ export const useSelectFileHandler = () => {
             chatSettings.embeddingsProvider
           )
 
+          if (loadedWorkspace.current !== selectedWorkspace.id) return
           setFiles(prev => [...prev, createdFile])
 
           setNewMessageFiles(prev =>
@@ -188,9 +182,12 @@ export const useSelectFileHandler = () => {
             )
           )
         } catch (error: any) {
-          toast.error("Failed to upload. " + (error?.message || String(error)), {
-            duration: 10000
-          })
+          toast.error(
+            "Failed to upload. " + (error?.message || String(error)),
+            {
+              duration: 10000
+            }
+          )
           setNewMessageFiles(prev => {
             const next = prev.filter(f => f.id !== loadingId)
             if (next.length === 0) setShowFilesDisplay(false)
@@ -206,7 +203,7 @@ export const useSelectFileHandler = () => {
         reader.readAsText(file)
       }
 
-      reader.onloadend = async function () {
+      reader.onload = async function () {
         try {
           const createdFile = await createFile(
             file,
@@ -223,6 +220,7 @@ export const useSelectFileHandler = () => {
             chatSettings.embeddingsProvider
           )
 
+          if (loadedWorkspace.current !== selectedWorkspace.id) return
           setFiles(prev => [...prev, createdFile])
 
           setNewMessageFiles(prev =>
@@ -238,9 +236,12 @@ export const useSelectFileHandler = () => {
             )
           )
         } catch (error: any) {
-          toast.error("Failed to upload. " + (error?.message || String(error)), {
-            duration: 10000
-          })
+          toast.error(
+            "Failed to upload. " + (error?.message || String(error)),
+            {
+              duration: 10000
+            }
+          )
           setNewMessageFiles(prev => prev.filter(f => f.id !== loadingId))
         }
       }
@@ -260,15 +261,20 @@ export const useSelectFileHandler = () => {
     }
 
     // Images
-    reader.onloadend = async function () {
+    reader.onload = function () {
+      if (
+        loadedChatRoute.current !== startingRoute ||
+        typeof reader.result !== "string"
+      )
+        return
       try {
-        const imageUrl = URL.createObjectURL(file)
+        const imageUrl = reader.result
         setNewMessageImages(prev => [
           ...prev,
           {
             messageId: "temp",
             path: "",
-            base64: reader.result,
+            base64: imageUrl,
             url: imageUrl,
             file
           }
@@ -277,9 +283,6 @@ export const useSelectFileHandler = () => {
         toast.error("Failed to upload. " + (error?.message || String(error)), {
           duration: 10000
         })
-        setNewMessageImages(prev =>
-          prev.filter(img => img.messageId !== "temp")
-        )
       }
     }
 

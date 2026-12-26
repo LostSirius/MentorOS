@@ -1,7 +1,8 @@
 import { ChatbotUIContext } from "@/context/context"
 import { IconCheck, IconCopy, IconEdit, IconRepeat } from "@tabler/icons-react"
 import { FC, useContext, useEffect, useState } from "react"
-import { WithTooltip } from "../ui/with-tooltip"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 export const MESSAGE_ICON_SIZE = 18
 
@@ -9,8 +10,7 @@ interface MessageActionsProps {
   isAssistant: boolean
   isLast: boolean
   isEditing: boolean
-  isHovering: boolean
-  onCopy: () => void
+  onCopy: () => Promise<boolean>
   onEdit: () => void
   onRegenerate: () => void
 }
@@ -19,7 +19,6 @@ export const MessageActions: FC<MessageActionsProps> = ({
   isAssistant,
   isLast,
   isEditing,
-  isHovering,
   onCopy,
   onEdit,
   onRegenerate
@@ -28,90 +27,59 @@ export const MessageActions: FC<MessageActionsProps> = ({
 
   const [showCheckmark, setShowCheckmark] = useState(false)
 
-  const handleCopy = () => {
-    onCopy()
-    setShowCheckmark(true)
-  }
-
-  const handleForkChat = async () => {}
-
+  const { t } = useTranslation()
   useEffect(() => {
-    if (showCheckmark) {
-      const timer = setTimeout(() => {
-        setShowCheckmark(false)
-      }, 2000)
-
-      return () => clearTimeout(timer)
-    }
+    if (!showCheckmark) return
+    const timer = setTimeout(() => setShowCheckmark(false), 2000)
+    return () => clearTimeout(timer)
   }, [showCheckmark])
 
-  return (isLast && isGenerating) || isEditing ? null : (
-    <div className="text-muted-foreground flex items-center space-x-2">
-      {/* {((isAssistant && isHovering) || isLast) && (
-        <WithTooltip
-          delayDuration={1000}
-          side="bottom"
-          display={<div>Fork Chat</div>}
-          trigger={
-            <IconGitFork
-              className="cursor-pointer hover:opacity-50"
-              size={MESSAGE_ICON_SIZE}
-              onClick={handleForkChat}
-            />
-          }
-        />
-      )} */}
-
-      {!isAssistant && isHovering && (
-        <WithTooltip
-          delayDuration={1000}
-          side="bottom"
-          display={<div>Edit</div>}
-          trigger={
-            <IconEdit
-              className="cursor-pointer hover:opacity-50"
-              size={MESSAGE_ICON_SIZE}
-              onClick={onEdit}
-            />
-          }
-        />
+  if (isEditing || (isLast && isGenerating)) return null
+  const copyLabel = t(
+    showCheckmark ? "research.load.copied" : "research.load.copyMessage"
+  )
+  const style =
+    "rounded-md p-2 hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/10"
+  return (
+    <div className="flex items-center text-muted-foreground">
+      {!isAssistant && !isGenerating && (
+        <button
+          type="button"
+          className={style}
+          onClick={onEdit}
+          aria-label={t("research.load.editMessage")}
+          title={t("research.load.editMessage")}
+        >
+          <IconEdit size={MESSAGE_ICON_SIZE} />
+        </button>
       )}
-
-      {(isHovering || isLast) && (
-        <WithTooltip
-          delayDuration={1000}
-          side="bottom"
-          display={<div>Copy</div>}
-          trigger={
-            showCheckmark ? (
-              <IconCheck size={MESSAGE_ICON_SIZE} />
-            ) : (
-              <IconCopy
-                className="cursor-pointer hover:opacity-50"
-                size={MESSAGE_ICON_SIZE}
-                onClick={handleCopy}
-              />
-            )
-          }
-        />
+      <button
+        type="button"
+        className={style}
+        aria-label={copyLabel}
+        title={copyLabel}
+        onClick={async () => {
+          if (await onCopy()) setShowCheckmark(true)
+          else toast.error(t("research.load.copyError"))
+        }}
+      >
+        {showCheckmark ? (
+          <IconCheck size={MESSAGE_ICON_SIZE} />
+        ) : (
+          <IconCopy size={MESSAGE_ICON_SIZE} />
+        )}
+      </button>
+      {isLast && isAssistant && (
+        <button
+          type="button"
+          className={style}
+          onClick={onRegenerate}
+          aria-label={t("research.load.regenerate")}
+          title={t("research.load.regenerate")}
+        >
+          <IconRepeat size={MESSAGE_ICON_SIZE} />
+        </button>
       )}
-
-      {isLast && (
-        <WithTooltip
-          delayDuration={1000}
-          side="bottom"
-          display={<div>Regenerate</div>}
-          trigger={
-            <IconRepeat
-              className="cursor-pointer hover:opacity-50"
-              size={MESSAGE_ICON_SIZE}
-              onClick={onRegenerate}
-            />
-          }
-        />
-      )}
-
-      {/* {1 > 0 && isAssistant && <MessageReplies />} */}
     </div>
   )
 }

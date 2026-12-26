@@ -20,16 +20,14 @@ export const useChatHistoryHandler = () => {
   )
 
   useEffect(() => {
-    // If messages get deleted the history index pointed could be out of bounds
-    if (!isGenerating && messageHistoryIndex > chatMessages.length)
-      setMessageHistoryIndex(chatMessages.length)
-  }, [chatMessages, isGenerating, messageHistoryIndex])
+    if (!isGenerating) setMessageHistoryIndex(chatMessages.length)
+  }, [chatMessages.length, isGenerating])
 
   /**
    * Sets the new message content to the previous user message.
    */
   const setNewMessageContentToPreviousUserMessage = () => {
-    let tempIndex = messageHistoryIndex
+    let tempIndex = Math.min(messageHistoryIndex, chatMessages.length)
     while (
       tempIndex > 0 &&
       chatMessages[tempIndex - 1].message.role !== userRoleString
@@ -53,7 +51,7 @@ export const useChatHistoryHandler = () => {
    * If there is no next user message, it resets the user input and sets the message history index to the end of the chat history.
    */
   const setNewMessageContentToNextUserMessage = () => {
-    let tempIndex = messageHistoryIndex
+    let tempIndex = Math.min(messageHistoryIndex, chatMessages.length)
     while (
       tempIndex < chatMessages.length - 1 &&
       chatMessages[tempIndex + 1].message.role !== userRoleString

@@ -40,6 +40,10 @@ export default function TranslationsProvider({
   const i18nRef = useRef<I18nType | null>(null)
   if (!i18nRef.current) {
     i18nRef.current = createInstance()
+    if (resources) {
+      // initTranslations sets initImmediate=false for preloaded bundles.
+      void initTranslations(locale, namespaces, i18nRef.current, resources)
+    }
   }
   const i18n = i18nRef.current
   const resourcesRef = useRef(resources)
@@ -52,6 +56,7 @@ export default function TranslationsProvider({
   }, [i18n, resources])
 
   useEffect(() => {
+    document.documentElement.lang = langsMatch(locale, "zh") ? "zh-CN" : locale
     let cancelled = false
     ;(async () => {
       try {

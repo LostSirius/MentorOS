@@ -3,6 +3,7 @@ import {
   IconCircleArrowUpFilled
 } from "@tabler/icons-react"
 import { FC } from "react"
+import { useTranslation } from "react-i18next"
 
 interface ChatScrollButtonsProps {
   isAtTop: boolean
@@ -19,22 +20,29 @@ export const ChatScrollButtons: FC<ChatScrollButtonsProps> = ({
   scrollToTop,
   scrollToBottom
 }) => {
+  const { t } = useTranslation()
   return (
     <>
       {!isAtTop && isOverflowing && (
-        <IconCircleArrowUpFilled
-          className="cursor-pointer opacity-50 hover:opacity-100"
-          size={32}
+        <button
+          type="button"
+          aria-label={t("research.load.toTop")}
+          className="rounded-full bg-white/80 text-stone-600 shadow-sm hover:text-teal-600 dark:bg-stone-900/80 dark:text-stone-300"
           onClick={scrollToTop}
-        />
+        >
+          <IconCircleArrowUpFilled size={26} />
+        </button>
       )}
 
       {!isAtBottom && isOverflowing && (
-        <IconCircleArrowDownFilled
-          className="cursor-pointer opacity-50 hover:opacity-100"
-          size={32}
+        <button
+          type="button"
+          aria-label={t("research.load.toBottom")}
+          className="rounded-full bg-white/80 text-stone-600 shadow-sm hover:text-teal-600 dark:bg-stone-900/80 dark:text-stone-300"
           onClick={scrollToBottom}
-        />
+        >
+          <IconCircleArrowDownFilled size={26} />
+        </button>
       )}
     </>
   )

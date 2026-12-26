@@ -31,17 +31,41 @@ async function check() {
   try {
     await app.prepare()
     const url = await listen(server)
-    const keys = await (await fetch(url + "/api/keys")).json()
+    const get = async path => {
+      const response = await fetch(url + path, {
+        signal: AbortSignal.timeout(30000),
+        redirect: "error"
+      })
+      assert.equal(response.status, 200, path)
+      return response
+    }
+    const keys = await (await get("/api/keys")).json()
     assert.equal(keys.configured.anthropicModel, process.env.ANTHROPIC_MODEL)
     assert.equal(keys.configured.openaiProxy, true)
     assert.equal(keys.isUsingEnvKeyMap.openai, true)
-    assert.equal(JSON.stringify(keys).includes(process.env.OPENAI_API_KEY), false)
+    assert.equal(
+      JSON.stringify(keys).includes(process.env.OPENAI_API_KEY),
+      false
+    )
 
-    const result = await (await fetch(url + "/api/models/proxy")).json()
+    const result = await (await get("/api/models/proxy")).json()
     assert.deepEqual(result.models, [
       { id: "local-test-model", name: "local-test-model" }
     ])
-    console.log("Production runtime configuration and local model catalog passed.")
+    // Receiving the response headers is insufficient: an unresolved
+    // translation promise can keep a streamed layout open indefinitely.
+    const workspace = "00000000-0000-4000-8000-000000000003"
+    // The default English locale is served without a language prefix.
+    const chat = "/" + workspace + "/chat"
+    for (const route of ["/zh", chat, "/zh" + chat]) {
+      const html = await (await get(route)).text()
+      assert.match(html, /<\/html>\s*$/i, route)
+      assert.doesNotMatch(
+        html,
+        /NEXT_HTTP_ERROR_FALLBACK|NEXT_NOT_FOUND|NEXT_REDIRECT/
+      )
+    }
+    console.log("Production settings, local models and both locales passed.")
   } finally {
     server.close()
     catalog.close()
