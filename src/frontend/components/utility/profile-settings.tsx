@@ -3,13 +3,12 @@ import { CopilotContext } from "@/context/copilot-context"
 import { PROFILE_CONTEXT_MAX, PROFILE_DISPLAY_NAME_MAX } from "@/db/limits"
 import { updateProfile } from "@/db/profile"
 import { uploadProfileImage } from "@/db/storage/profile-images"
-import { exportLocalStorageAsJSON } from "@/lib/export-old-data"
+import { ArchiveTransfer } from "./archive-transfer"
 import { fetchOpenRouterModels } from "@/lib/models/fetch-models"
 import { LLM_LIST_MAP } from "@/lib/models/llm/llm-list"
 import { supabase } from "@/lib/supabase/browser-client"
 import { OpenRouterLLM } from "@/types"
 import {
-  IconFileDownload,
   IconKey,
   IconLogout,
   IconSettings,
@@ -38,7 +37,6 @@ import {
 } from "../ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs"
 import { TextareaAutosize } from "../ui/textarea-autosize"
-import { WithTooltip } from "../ui/with-tooltip"
 import { ThemeSwitcher } from "./theme-switcher"
 
 interface ProfileSettingsProps {
@@ -68,6 +66,8 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   const [isOpen, setIsOpen] = useState(false)
+  const [tab, setTab] = useState<string>(defaultTab)
+  const [restoring, setRestoring] = useState(false)
   const [showMoreProviders, setShowMoreProviders] = useState(false)
   const [showAzureAdvanced, setShowAzureAdvanced] = useState(false)
 
@@ -88,7 +88,8 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   const patch = (values: TablesUpdate<"profiles">) =>
     setChanges(prev => ({ ...prev, ...values }))
   const changeOpen = (open: boolean) => {
-    if (saving) return
+    if (saving || restoring) return
+    if (open) setTab(defaultTab)
     if (!open) {
       setChanges({})
       setPreview(null)
@@ -129,7 +130,10 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
       setSaving(false)
     }
     changeOpen(false)
-    toast.success(t("research.settings.saved"))
+    toast.success(t("research.settings.saved"), {
+      id: "profile-settings-saved",
+      position: variant === "header" ? "bottom-center" : "top-center"
+    })
 
     const providers = [
       "openai",
@@ -322,6 +326,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                 className="text-xs"
                 size="sm"
                 variant="ghost"
+                disabled={restoring}
                 onClick={handleSignOut}
               >
                 <IconLogout className="mr-1" size={16} />
@@ -330,15 +335,25 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
             </SheetTitle>
           </SheetHeader>
 
-          <Tabs defaultValue={defaultTab}>
-            <TabsList className="mt-4 grid w-full grid-cols-2">
-              <TabsTrigger value="keys">
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="mt-4 grid w-full grid-cols-3">
+              <TabsTrigger className="px-1" value="keys" disabled={restoring}>
                 {t("research.settings.tabKeys")}
               </TabsTrigger>
-              <TabsTrigger value="profile">
+              <TabsTrigger
+                className="px-1"
+                value="profile"
+                disabled={restoring}
+              >
                 {t("research.settings.tabAccount")}
               </TabsTrigger>
+              <TabsTrigger className="px-1" value="backup" disabled={saving}>
+                {t("research.settings.tabBackup")}
+              </TabsTrigger>
             </TabsList>
+            <TabsContent value="backup" className="mt-4">
+              <ArchiveTransfer onRestoring={setRestoring} />
+            </TabsContent>
 
             <TabsContent className="mt-4 space-y-4" value="keys">
               <div className="flex items-center gap-3 rounded-xl border px-3 py-2.5">
@@ -565,33 +580,35 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
         <div className="mt-4 flex items-center border-t border-stone-200 pt-4 dark:border-white/10">
           <div className="flex items-center gap-2">
             <ThemeSwitcher />
-            <WithTooltip
-              display={<div>Download local MentorOS data as JSON.</div>}
-              trigger={
-                <IconFileDownload
-                  className="cursor-pointer text-stone-500 hover:opacity-70"
-                  size={22}
-                  onClick={exportLocalStorageAsJSON}
-                />
-              }
-            />
           </div>
-          <div className="ml-auto flex gap-2">
+          {tab === "backup" ? (
             <Button
-              variant="ghost"
-              disabled={saving}
-              onClick={() => changeOpen(false)}
+              type="button"
+              className="ml-auto"
+              variant="outline"
+              disabled={restoring}
+              onClick={() => setTab("profile")}
             >
-              {t("research.settings.cancel")}
+              {t("research.settings.backup.account")}
             </Button>
-            <Button
-              ref={buttonRef}
-              disabled={saving || !check.canSave}
-              onClick={handleSave}
-            >
-              {t("research.settings.save")}
-            </Button>
-          </div>
+          ) : (
+            <div className="ml-auto flex gap-2">
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => changeOpen(false)}
+              >
+                {t("research.settings.cancel")}
+              </Button>
+              <Button
+                ref={buttonRef}
+                disabled={saving || !check.canSave}
+                onClick={handleSave}
+              >
+                {t("research.settings.save")}
+              </Button>
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

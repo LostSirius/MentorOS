@@ -22,6 +22,7 @@ import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
 import { migrateMentorOsStorageKeys } from "@/lib/migrate-storage-keys"
 
+export const ARCHIVE_IMPORTED = "mentoros:archive-imported"
 export const ARCHIVE_STORAGE_KEY = "mentoros-archives-v1"
 export const ARCHIVE_COLLAPSE_KEY = "mentoros-archive-collapsed"
 export const ARCHIVE_ACTIVE_KEY = "mentoros-archive-active-id"

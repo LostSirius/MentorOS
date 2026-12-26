@@ -17,7 +17,9 @@ import {
   type ResearchArchive,
   type ResearchSessionSnapshot,
   ARCHIVE_ACTIVE_KEY,
-  ARCHIVE_COLLAPSE_KEY
+  ARCHIVE_COLLAPSE_KEY,
+  ARCHIVE_STORAGE_KEY,
+  ARCHIVE_IMPORTED
 } from "@/lib/research-archive"
 import type { ResearchModuleId } from "@/lib/research-modules"
 import { cn } from "@/lib/utils"
@@ -102,6 +104,23 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     if (current && version.current?.id !== activeArchiveId) track(current)
     setAutosave(loadArchiveAutosave())
   }, [activeArchiveId, refresh, track])
+
+  // Import adds a copy. Refresh the list without switching away from a live draft
+  // or replacing the active archive's version used for conflict detection.
+  useEffect(() => {
+    const syncList = () => {
+      refresh()
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === ARCHIVE_STORAGE_KEY) refresh()
+    }
+    window.addEventListener(ARCHIVE_IMPORTED, syncList)
+    window.addEventListener("storage", onStorage)
+    return () => {
+      window.removeEventListener(ARCHIVE_IMPORTED, syncList)
+      window.removeEventListener("storage", onStorage)
+    }
+  }, [refresh])
 
   const pauseAutosave = useCallback(() => {
     autosaveGen.current += 1
@@ -233,6 +252,14 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
     refresh()
   }
 
+  const announceSave = (message: string) => {
+    // Stacked top toasts can cover the archive toggle on the compact rail.
+    toast.success(message, {
+      id: "research-archive-saved",
+      position: compact ? "bottom-center" : "top-center"
+    })
+  }
+
   const handleNew = () =>
     runAction(async () => {
       const snap = captureSnapshot()
@@ -243,7 +270,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       applySnapshot(emptySnapshot())
       refresh()
       setActive(archive.id)
-      toast.success(
+      announceSave(
         t(
           hasData
             ? "research.archive.toastCreatedSaved"
@@ -255,7 +282,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
   const handleSave = () =>
     runAction(async () => {
       await saveCurrent(captureSnapshot())
-      toast.success(t("research.archive.toastSaved"))
+      announceSave(t("research.archive.toastSaved"))
     })
 
   const handleLoad = (id: string) => {
@@ -285,7 +312,12 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       setActive(id)
       if (compact) onCollapsedChange(true)
       refresh()
-      toast.success(t("research.archive.toastLoaded", { title: archive.title }))
+      announceSave(
+        t("research.archive.toastLoaded", {
+          title: archive.title,
+          interpolation: { escapeValue: false }
+        })
+      )
     })
   }
 
@@ -300,7 +332,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       }
       if (editingId === id) setEditingId(null)
       refresh()
-      toast.success(t("research.archive.toastDeleted"))
+      announceSave(t("research.archive.toastDeleted"))
     })
   }
 
