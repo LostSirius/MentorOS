@@ -37,13 +37,17 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-          cache-dependency-path: src/frontend/package-lock.json
+          cache-dependency-path: |
+            src/frontend/package-lock.json
+            src/frontend/__tests__/playwright-test/package-lock.json
       - name: Install
         run: npm ci
       - name: Lint
         run: npm run lint -- --max-warnings 0
       - name: Typecheck
-        run: npm run type-check
+        run: |
+          npm run type-check
+          npm run type-check:tests
       - name: Test
         run: npm test -- --runInBand --watchAll=false
       - name: Check production rendering and local runtime settings
@@ -53,6 +57,18 @@ jobs:
           npm run build
           node scripts/check-runtime-config.cjs
           node scripts/check-retrieval.cjs
+          node scripts/check-research.cjs
+      - name: Check the complete research cycle in a browser
+        working-directory: src/frontend/__tests__/playwright-test
+        run: |
+          npm ci --ignore-scripts
+          npm run type-check
+          if command -v google-chrome >/dev/null; then
+            export BROWSER_PATH="$(command -v google-chrome)"
+          else
+            npx playwright install --with-deps chromium
+          fi
+          npm run integration -- --project=chromium
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
