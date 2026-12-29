@@ -1,5 +1,6 @@
+import { workspaceModels } from "@/lib/models/workspace"
 import { ChatbotUIContext } from "@/context/context"
-import { LLM, LLMID, ModelProvider } from "@/types"
+import { LLM, LLMID } from "@/types"
 import { IconCheck, IconChevronDown } from "@tabler/icons-react"
 import { FC, useContext, useEffect, useRef, useState } from "react"
 import { Button } from "../ui/button"
@@ -68,19 +69,7 @@ export const ModelSelect: FC<ModelSelectProps> = ({
     setIsOpen(false)
   }
 
-  const allModels = [
-    ...models.map(model => ({
-      modelId: model.model_id as LLMID,
-      modelName: model.name,
-      provider: "custom" as ModelProvider,
-      hostedId: model.id,
-      platformLink: "",
-      imageInput: false
-    })),
-    ...availableHostedModels,
-    ...availableLocalModels,
-    ...availableOpenRouterModels
-  ]
+  const allModels = workspaceModels([models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
 
   const groupedModels = allModels.reduce<Record<string, LLM[]>>(
     (groups, model) => {

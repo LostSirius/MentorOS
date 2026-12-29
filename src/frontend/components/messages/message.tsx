@@ -1,8 +1,8 @@
 import { ChatbotUIContext } from "@/context/context"
-import { LLM_LIST } from "@/lib/models/llm/llm-list"
+import { workspaceModel } from "@/lib/models/workspace"
 import { cn } from "@/lib/utils"
 import { Tables } from "@/supabase/types"
-import { LLM, LLMID, MessageImage, ModelProvider } from "@/types"
+import { MessageImage } from "@/types"
 import {
   IconBolt,
   IconCaretDownFilled,
@@ -52,6 +52,7 @@ export const Message: FC<MessageProps> = ({
     profile,
     isGenerating,
     firstTokenReceived,
+    availableHostedModels,
     availableLocalModels,
     availableOpenRouterModels,
     selectedAssistant,
@@ -124,19 +125,7 @@ export const Message: FC<MessageProps> = ({
     }
   }, [isEditing])
 
-  const MODEL_DATA = [
-    ...models.map(model => ({
-      modelId: model.model_id as LLMID,
-      modelName: model.name,
-      provider: "custom" as ModelProvider,
-      hostedId: model.id,
-      platformLink: "",
-      imageInput: false
-    })),
-    ...LLM_LIST,
-    ...availableLocalModels,
-    ...availableOpenRouterModels
-  ].find(llm => llm.modelId === message.model) as LLM
+  const modelDetails = workspaceModel(message.model, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
 
   const messageAssistantImage = assistantImages.find(
     image => image.assistantId === message.assistant_id
@@ -145,8 +134,6 @@ export const Message: FC<MessageProps> = ({
   const selectedAssistantImage = assistantImages.find(
     image => image.path === selectedAssistant?.image_path
   )?.base64
-
-  const modelDetails = LLM_LIST.find(model => model.modelId === message.model)
 
   const fileAccumulator: Record<
     string,
@@ -229,7 +216,7 @@ export const Message: FC<MessageProps> = ({
                   />
                 ) : (
                   <WithTooltip
-                    display={<div>{MODEL_DATA?.modelName}</div>}
+                    display={<div>{modelDetails?.modelName || message.model}</div>}
                     trigger={
                       <ModelIcon
                         provider={modelDetails?.provider || "custom"}
@@ -262,7 +249,7 @@ export const Message: FC<MessageProps> = ({
                       )?.name
                     : selectedAssistant
                       ? selectedAssistant?.name
-                      : MODEL_DATA?.modelName
+                      : modelDetails?.modelName || message.model
                   : (profile?.display_name ?? profile?.username)}
               </div>
             </div>

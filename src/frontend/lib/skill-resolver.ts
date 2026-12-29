@@ -2,20 +2,10 @@ import { getBackendUrl } from "./skills-backend"
 import type { CopilotMode } from "./copilot-prompts"
 import {
   inferSkillIdFromText,
-  skillIdForCanvasMode,
-  STAGE_SUPPORT_SKILLS
+  procedureIdsForMode
 } from "./research-workflow"
 
 export { getBackendUrl }
-
-/** Canvas / flow mode → skill directory id (silent mapping, never shown in UI) */
-export const MODE_TO_SKILL: Record<string, string> = {
-  evaluator: "idea-evaluator",
-  drafting: "intro-drafter",
-  "literature-review": "literature-review",
-  brainstorm: "brainstorm",
-  "knowledge-graph": ""
-}
 
 /**
  * Silently load a skill system prompt by id from the Supervisor backend.
@@ -47,11 +37,8 @@ async function composeModePrompt(
   mode: string,
   apiKey?: string
 ): Promise<string> {
-  const primary = skillIdForCanvasMode(mode) || MODE_TO_SKILL[mode] || ""
-  if (!primary) return ""
-
-  const support = STAGE_SUPPORT_SKILLS[mode] || []
-  const ids = [primary, ...support.filter(id => id !== primary)]
+  const ids = procedureIdsForMode(mode)
+  if (!ids.length) return ""
   const prompts = await Promise.all(
     ids.map(id => fetchSkillSystemPrompt(id, apiKey))
   )
@@ -88,8 +75,14 @@ export async function detectAndResolveSkill(
   skillId: string | null
 }> {
   // Local intent hint (works even if backend detect misses newer skills)
-  const lastUser = [...messages].reverse().find(m => m.role === "user")
-  const localHint = inferSkillIdFromText(lastUser?.content || "")
+  // Intent detection needs a request, not an entire unpublished chat history.
+  // Retain one preceding request only for an explicit continuation.
+  const recent = messages.filter(m => m.role === "user" && typeof m.content === "string" && m.content.trim())
+  const lastUser = recent.at(-1)
+  if (!lastUser) return { systemPrompt: "", canvasMode: null, skillId: null }
+  const continuation = /^(continue|more|继续|接着说)[.。!！]*$/i.test(lastUser.content.trim())
+  const context = recent.slice(continuation ? -2 : -1)
+  const localHint = inferSkillIdFromText(context[0].content)
 
   try {
     const headers: Record<string, string> = {
@@ -100,7 +93,7 @@ export async function detectAndResolveSkill(
     const res = await fetch(`${getBackendUrl()}/v1/agent/detect`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages: context }),
       cache: "no-store",
       signal: AbortSignal.timeout?.(5000)
     })
@@ -108,7 +101,7 @@ export async function detectAndResolveSkill(
       const data = await res.json()
       // A negative detection also returns a generic prompt. It must not
       // override the frontend's more specific multilingual intent match.
-      if (data.detected && data.skill?.id) {
+      if (data.detected && typeof data.skill?.id === "string" && data.skill.id) {
         const skillId = data.skill.id
         const systemPrompt =
           typeof data.system_prompt === "string" && data.system_prompt

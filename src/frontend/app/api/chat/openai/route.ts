@@ -1,4 +1,6 @@
-import { checkApiKey, getServerProfile } from "@/lib/server/server-chat-helpers"
+import { openAIOptions } from "@/lib/models/generation-options"
+import { chatFailure, providerKey } from "@/lib/server/model-errors"
+import { getServerProfile } from "@/lib/server/server-chat-helpers"
 import { ChatSettings } from "@/types"
 import { OpenAIStream, StreamingTextResponse } from "ai"
 import { ServerRuntime } from "next"
@@ -17,39 +19,30 @@ export async function POST(request: Request) {
   try {
     const profile = await getServerProfile()
 
-    checkApiKey(profile.openai_api_key, "OpenAI")
-
     const openai = new OpenAI({
-      apiKey: profile.openai_api_key || "",
+      apiKey: providerKey(profile.openai_api_key),
       organization: profile.openai_organization_id,
       baseURL: process.env.OPENAI_API_BASE || undefined
     })
 
-    const response = await openai.chat.completions.create({
-      model: chatSettings.model as ChatCompletionCreateParamsBase["model"],
-      messages: messages as ChatCompletionCreateParamsBase["messages"],
-      temperature: chatSettings.temperature,
-      max_tokens: chatSettings.model === "gpt-4o" ? 4096 : null, // TODO: Fix
-      stream: true
-    })
+    const response = await openai.chat.completions.create(
+      {
+        model: chatSettings.model as ChatCompletionCreateParamsBase["model"],
+        messages: messages as ChatCompletionCreateParamsBase["messages"],
+        ...openAIOptions(
+          chatSettings.model,
+          chatSettings.temperature,
+          chatSettings.model === "gpt-4o" ? 4096 : undefined
+        ),
+        stream: true
+      },
+      { signal: request.signal }
+    )
 
     const stream = OpenAIStream(response as any)
 
     return new StreamingTextResponse(stream)
-  } catch (error: any) {
-    let errorMessage = error.message || "An unexpected error occurred"
-    const errorCode = error.status || 500
-
-    if (errorMessage.toLowerCase().includes("api key not found")) {
-      errorMessage =
-        "OpenAI API Key not found. Please set it in your profile settings."
-    } else if (errorMessage.toLowerCase().includes("incorrect api key")) {
-      errorMessage =
-        "OpenAI API Key is incorrect. Please fix it in your profile settings."
-    }
-
-    return new Response(JSON.stringify({ message: errorMessage }), {
-      status: errorCode
-    })
+  } catch (error) {
+    return chatFailure(error, request)
   }
 }

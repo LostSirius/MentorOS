@@ -1,3 +1,4 @@
+import { TEXT_LIMITS } from "@/lib/research-limits"
 import {
   isImageGenConfigured,
   normalizeImageGenBaseUrl,
@@ -8,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server"
 export const runtime = "nodejs"
 
 interface ImageGenRequest {
+  claim: string
   prompt: string
   /** Dedicated image API — never reuse chat provider keys from the server env by default */
   imageGen: ImageGenSettings
@@ -19,15 +21,28 @@ interface ImageGenRequest {
  * Uses ONLY the user-supplied imageGen credentials — not the chat panel model.
  */
 export async function POST(request: NextRequest) {
+  const json = (await request
+    .json()
+    .catch(() => null)) as ImageGenRequest | null
+  const locale = String(json?.locale || "")
+    .toLowerCase()
+    .startsWith("zh")
+    ? "zh"
+    : "en"
+  const timeout = AbortSignal.timeout(180000)
   try {
-    const json = (await request.json()) as ImageGenRequest
-    const locale = String(json.locale || "")
-      .toLowerCase()
-      .startsWith("zh")
-      ? "zh"
-      : "en"
-
-    const prompt = String(json.prompt || "").trim()
+    if (!json || typeof json.claim !== "string" || !json.claim.trim()) {
+      return NextResponse.json(
+        {
+          message:
+            locale === "zh"
+              ? "请填写本图要说明的主张。"
+              : "Enter the claim this figure should illustrate."
+        },
+        { status: 400 }
+      )
+    }
+    const prompt = typeof json.prompt === "string" ? json.prompt.trim() : ""
     if (prompt.length < 8) {
       return NextResponse.json(
         {
@@ -40,8 +55,24 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (prompt.length > TEXT_LIMITS.imagePrompt) {
+      return NextResponse.json(
+        {
+          message:
+            locale === "zh"
+              ? `请将生图提示词缩短至 ${TEXT_LIMITS.imagePrompt} 个字符以内。`
+              : `Shorten the image prompt to ${TEXT_LIMITS.imagePrompt} characters or fewer.`
+        },
+        { status: 400 }
+      )
+    }
+
     const imageGen = {
-      baseUrl: normalizeImageGenBaseUrl(json.imageGen?.baseUrl || ""),
+      baseUrl:
+        typeof json.imageGen?.baseUrl === "string" &&
+        json.imageGen.baseUrl.trim()
+          ? normalizeImageGenBaseUrl(json.imageGen.baseUrl)
+          : "",
       apiKey: String(json.imageGen?.apiKey || "").trim(),
       model: String(json.imageGen?.model || "").trim(),
       size: String(json.imageGen?.size || "1024x1024").trim()
@@ -62,7 +93,7 @@ export async function POST(request: NextRequest) {
     const endpoint = `${imageGen.baseUrl}/images/generations`
     const body: Record<string, unknown> = {
       model: imageGen.model,
-      prompt: prompt.slice(0, 3500),
+      prompt,
       n: 1,
       size: imageGen.size || "1024x1024"
     }
@@ -76,63 +107,24 @@ export async function POST(request: NextRequest) {
         Authorization: `Bearer ${imageGen.apiKey}`
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(180000)
+      signal: AbortSignal.any([request.signal, timeout])
     })
 
-    const rawText = await res.text()
     if (!res.ok) {
-      let detail = rawText.slice(0, 400)
-      try {
-        const errJson = JSON.parse(rawText) as {
-          error?: { message?: string }
-          message?: string
-        }
-        detail = errJson.error?.message || errJson.message || detail
-      } catch {
-        /* keep */
-      }
       return NextResponse.json(
         {
           message:
             locale === "zh"
-              ? `生图 API 失败（HTTP ${res.status}）：${detail}`
-              : `Image API failed (HTTP ${res.status}): ${detail}`
+              ? `生图 API 请求失败（HTTP ${res.status}）。请检查模型及连接。`
+              : `Image API failed (HTTP ${res.status}). Check the model and connection.`
         },
         { status: 502 }
       )
     }
 
-    let parsed: {
-      data?: { b64_json?: string; url?: string }[]
-    } = {}
-    try {
-      parsed = JSON.parse(rawText)
-    } catch {
-      return NextResponse.json(
-        {
-          message:
-            locale === "zh"
-              ? "生图 API 返回了无法解析的响应"
-              : "Image API returned an unparseable response"
-        },
-        { status: 502 }
-      )
-    }
-
-    const first = parsed.data?.[0]
-    if (!first) {
-      return NextResponse.json(
-        {
-          message:
-            locale === "zh"
-              ? "生图 API 未返回图片数据"
-              : "Image API returned no image data"
-        },
-        { status: 502 }
-      )
-    }
-
-    if (first.b64_json) {
+    const parsed = await res.json().catch(() => null)
+    const first = parsed?.data?.[0]
+    if (typeof first?.b64_json === "string" && first.b64_json.trim()) {
       const mime = "image/png"
       return NextResponse.json({
         imageUrl: `data:${mime};base64,${first.b64_json}`,
@@ -141,7 +133,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    if (first.url) {
+    if (typeof first?.url === "string" && /^https?:\/\//i.test(first.url)) {
       return NextResponse.json({
         imageUrl: first.url,
         imageMime: "image/*",
@@ -158,8 +150,12 @@ export async function POST(request: NextRequest) {
       },
       { status: 502 }
     )
-  } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : "Image generation failed"
-    return NextResponse.json({ message }, { status: 500 })
+  } catch {
+    const status = request.signal.aborted ? 499 : timeout.aborted ? 504 : 502
+    const message =
+      locale === "zh"
+        ? "生图请求未完成，请检查连接。"
+        : "Image request incomplete. Check your connection."
+    return NextResponse.json({ message }, { status })
   }
 }

@@ -1,52 +1,21 @@
-/** Runtime Idea module types — aligned with docs/distill/schemas/handoff.ts */
-
-export type IdeaLocale = "en" | "zh"
-
-export type GateSeverity = "BLOCK" | "WARN" | "INFO" | "CLEAR"
-
-export type GateResult = {
-  id: string
-  severity: GateSeverity
-  message: string
-  fixHint?: string
-}
-
-export type ResearchQuestion = {
-  id: string
-  text: string
-  locked?: boolean
-}
-
-export type IdeaPaperType =
-  | "novel_problem"
-  | "novel_method"
-  | "new_setting"
-  | "other"
-
-export type IdeaVerdict =
-  | "strong_accept"
-  | "accept_with_revisions"
-  | "reject_and_pivot"
-
-export type DimensionScore = {
-  score: number
-  rationale: string
-}
-
-export type IdeaScores = {
-  higher: DimensionScore
-  faster: DimensionScore
-  stronger: DimensionScore
-  cheaper: DimensionScore
-  broader: DimensionScore
-}
-
-export type FatalFlaw = {
-  id: string
-  severity: "FATAL" | "MAJOR"
-  detail: string
-  mitigation?: string
-}
+import { TEXT_LIMITS, textPrefix } from "@/lib/research-limits"
+import type {
+  IdeaPaperType,
+  IdeaScores,
+  IdeaCard
+} from "@/lib/research-contracts"
+export type {
+  GateResult,
+  GateSeverity,
+  Locale as IdeaLocale,
+  ResearchQuestion,
+  IdeaPaperType,
+  IdeaVerdict,
+  DimensionScore,
+  IdeaScores,
+  FatalFlaw,
+  IdeaCard
+} from "@/lib/research-contracts"
 
 /** Phase A candidate — no final verdict */
 export type IdeaCandidate = {
@@ -98,30 +67,36 @@ export function buildCandidateFromText(
     oneLiner: oneLiner || title,
     paperType: opts?.paperType || "other",
     inspiration: opts?.sourceName || opts?.source || "user import",
-    notes: body.slice(0, 24000),
+    notes: textPrefix(body, TEXT_LIMITS.proposal),
     source: opts?.source || "text"
   }
 }
 
-export type IdeaCard = {
-  version: 1
-  id?: string
-  candidateId?: string
-  title: string
-  oneLiner: string
-  paperType: IdeaPaperType
-  researchQuestions: ResearchQuestion[]
-  hypotheses: string[]
-  scores: IdeaScores
-  fatalFlaws: FatalFlaw[]
-  capabilityFit?: string
-  venueSuggestion?: string
-  revisionAdvice?: string[]
-  verdict: IdeaVerdict
-  sourceLiteratureId?: string
-  locale: IdeaLocale
-  gates: GateResult[]
-  createdAt: string
+/** Keep original cards available for comparison when combining two or three directions. */
+export function mergeIdeaCandidates(
+  rows: IdeaCandidate[]
+): IdeaCandidate | null {
+  if (
+    rows.length < 2 ||
+    rows.length > 3 ||
+    new Set(rows.map(c => c.id)).size !== rows.length
+  ) {
+    return null
+  }
+  return {
+    id: `M${Date.now().toString(36)}`,
+    title: rows.map(c => c.title.trim()).join(" + "),
+    oneLiner: rows.map(c => c.oneLiner.trim()).join(" / "),
+    paperType: rows.every(c => c.paperType === rows[0].paperType)
+      ? rows[0].paperType
+      : "other",
+    inspiration: rows.map(c => c.id).join(" + "),
+    notes: rows
+      .map(c => [c.title, c.oneLiner, c.notes].filter(Boolean).join("\n"))
+      .join("\n\n")
+      .slice(0, 24000),
+    source: "text"
+  }
 }
 
 export type IdeaCapability = {
@@ -156,23 +131,119 @@ export function emptyScores(rationale = ""): IdeaScores {
   }
 }
 
+/** Reject empty answers and known placeholders from older archived evaluations. */
+export function hasIdeaContent(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const text = value.trim()
+  return (
+    /[\p{L}\p{N}]/u.test(text) &&
+    !/^(?:tbd|todo|n\/?a|null|undefined|待补充|待验证|待定|\[object Object\]|(?:H|RQ)\d+\s*[:：]?)$/i.test(
+      text
+    ) &&
+    !/^(?:Evaluation incomplete[;,]|No mechanism rationale returned|评估未完成，分数为占位|模型未给出机制理由)/i.test(
+      text
+    ) &&
+    !/^(?:Under a comparable setting, does the proposed approach significantly improve the primary metric|在可比设定下，相对强基线，所提方法能否显著改进核心指标|H1: Relative to a named strong baseline, the primary metric|H1：相对指定强基线，主指标将出现可复现的显著提升)/i.test(
+      text
+    )
+  )
+}
+
+export function hasCompleteIdeaEvaluation(
+  card: IdeaCard | null | undefined
+): card is IdeaCard {
+  return Boolean(
+    card &&
+    hasIdeaContent(card.title) &&
+    hasIdeaContent(card.oneLiner) &&
+    Array.isArray(card.researchQuestions) &&
+    card.researchQuestions.length &&
+    card.researchQuestions.every(q => hasIdeaContent(q?.text)) &&
+    Array.isArray(card.hypotheses) &&
+    card.hypotheses.length &&
+    card.hypotheses.every(hasIdeaContent) &&
+    SCORE_KEYS.every(key => {
+      const dimension = card.scores?.[key]
+      return (
+        Number.isInteger(dimension?.score) &&
+        dimension.score >= 1 &&
+        dimension.score <= 5 &&
+        hasIdeaContent(dimension.rationale)
+      )
+    }) &&
+    Array.isArray(card.fatalFlaws) &&
+    card.fatalFlaws.every(
+      f =>
+        (f?.severity === "FATAL" || f?.severity === "MAJOR") &&
+        hasIdeaContent(f.detail)
+    ) &&
+    Array.isArray(card.gates) &&
+    card.gates.every(g =>
+      ["BLOCK", "WARN", "INFO", "CLEAR"].includes(g?.severity)
+    ) &&
+    ["strong_accept", "accept_with_revisions", "reject_and_pivot"].includes(
+      card.verdict
+    )
+  )
+}
+
 export function canAdvanceToExperiment(
-  card: IdeaCard | null,
+  card: IdeaCard | null | undefined,
   force = false
 ): boolean {
-  if (!card) return false
-  if (force) return true
-  const unmitigatedFatal = card.fatalFlaws.some(
-    f => f.severity === "FATAL" && !String(f.mitigation || "").trim()
+  if (!hasCompleteIdeaEvaluation(card)) return false
+  // A proposed remedy is not evidence it was applied. A user may acknowledge
+  // this specific risk, but cannot override missing data or other BLOCKs.
+  const risk =
+    card.fatalFlaws.some(f => f.severity === "FATAL") ||
+    card.verdict === "reject_and_pivot"
+  if (risk && !force) return false
+  return card.gates.every(
+    g =>
+      g.severity !== "BLOCK" ||
+      (force &&
+        risk &&
+        ["fatal-unmitigated", "too-many-fatals", "pivot"].includes(g.id))
   )
-  if (unmitigatedFatal) return false
-  if (card.verdict === "reject_and_pivot") return false
-  const blocked = card.gates.some(g => g.severity === "BLOCK")
-  if (blocked) return false
-  return (
-    card.verdict === "strong_accept" ||
-    card.verdict === "accept_with_revisions"
+}
+
+export function isIdeaConfirmed(card: IdeaCard | null | undefined): boolean {
+  const handoff = card?.handoff
+  return Boolean(
+    handoff &&
+    typeof handoff.confirmedAt === "string" &&
+    Number.isFinite(Date.parse(handoff.confirmedAt)) &&
+    typeof handoff.forced === "boolean" &&
+    canAdvanceToExperiment(card, handoff.forced)
   )
+}
+
+/** Retain the previous evaluation for inspection without carrying its approval forward. */
+export function markIdeaLiteratureStale(card: IdeaCard): IdeaCard {
+  const gates = Array.isArray(card.gates) ? card.gates : []
+  if (
+    !card.handoff &&
+    gates.some(g => g.id === "stale-literature" && g.severity === "BLOCK")
+  ) {
+    return card
+  }
+  return {
+    ...card,
+    handoff: undefined,
+    gates: [
+      ...gates.filter(
+        g => g.id !== "stale-literature" && g.severity !== "CLEAR"
+      ),
+      {
+        id: "stale-literature",
+        severity: "BLOCK",
+        message:
+          card.locale === "zh"
+            ? "文献已更新，旧评估仅供参考。请基于最新研究问题重新评估。"
+            : "Literature changed. Review the updated questions and re-evaluate this candidate before handoff."
+      }
+    ]
+  }
 }
 
 export function ideaCardToMarkdown(card: IdeaCard): string {
@@ -184,6 +255,12 @@ export function ideaCardToMarkdown(card: IdeaCard): string {
     `- Verdict: ${card.verdict}`,
     `- Locale: ${card.locale}`,
     `- Created: ${card.createdAt}`,
+    isIdeaConfirmed(card)
+      ? `- Handoff: ${card.handoff?.forced ? "override" : "confirmed"} (${card.handoff?.confirmedAt})`
+      : "- Handoff: pending",
+    ...(card.sourceLiteratureId
+      ? [`- Source literature: ${card.sourceLiteratureId}`]
+      : []),
     ""
   ]
   if (card.researchQuestions?.length) {
@@ -209,7 +286,7 @@ export function ideaCardToMarkdown(card: IdeaCard): string {
     lines.push("## Fatal flaws", "")
     for (const f of card.fatalFlaws) {
       lines.push(
-        `- **${f.severity}** ${f.detail}${f.mitigation ? ` → mitigation: ${f.mitigation}` : ""}`
+        `- **${f.severity}** [${f.id}] ${f.detail}${f.mitigation ? ` → suggested mitigation: ${f.mitigation}` : ""}`
       )
     }
     lines.push("")
@@ -228,7 +305,9 @@ export function ideaCardToMarkdown(card: IdeaCard): string {
   if (card.gates?.length) {
     lines.push("## Gates", "")
     for (const g of card.gates) {
-      lines.push(`- **${g.severity}** [${g.id}] ${g.message}`)
+      lines.push(
+        `- **${g.severity}** [${g.id}] ${g.message}${g.fixHint ? ` — ${g.fixHint}` : ""}`
+      )
     }
     lines.push("")
   }

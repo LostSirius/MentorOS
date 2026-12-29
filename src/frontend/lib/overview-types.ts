@@ -1,71 +1,50 @@
-/**
- * Paper Overview — aggregate Material Passport (docs/distill/modules/overview.md).
- * Aggregation only: no new evidence invented.
- */
-
-import type { LiteratureReviewResult } from "@/context/copilot-context"
-import type { ExperimentRecord } from "@/lib/experiment-types"
-import type { FigureSession } from "@/lib/figure-types"
-import type { IdeaCard } from "@/lib/idea-types"
+/** Deterministic summary of the current session. Never dispatch a model call. */
+import {
+  buildExperimentGates,
+  hasAttachedResults,
+  type ExperimentRecord
+} from "@/lib/experiment-types"
+import { buildFigureGates, type FigureSession } from "@/lib/figure-types"
+import {
+  hasIdeaContent,
+  isIdeaConfirmed,
+  SCORE_KEYS,
+  type IdeaCard
+} from "@/lib/idea-types"
+import {
+  experimentForHandoff,
+  hasConfirmedPolish,
+  isExperimentStale
+} from "@/lib/research-handoff"
+import type { ResearchInputs } from "@/lib/research-inputs"
 import type { ResearchModuleId } from "@/lib/research-modules"
-import type { ReviewSession } from "@/lib/review-types"
-import type { WritingSession } from "@/lib/writing-types"
+import { reviewForManuscript, type ReviewSession } from "@/lib/review-types"
+import {
+  buildWritingGates,
+  POLISH_WRITING_MODES,
+  type WritingSession
+} from "@/lib/writing-types"
 
-export type OverviewLocale = "en" | "zh"
-
-export type GateSeverity = "BLOCK" | "WARN" | "INFO" | "CLEAR"
-
-export type ModulePipelineStatus =
-  | "empty"
-  | "partial"
-  | "ready"
-  | "blocked"
-
-export type PassportItem = {
-  id: string
-  kind: string
-  title: string
-  createdAt: string
-  gateSummary: GateSeverity
-  moduleId: ResearchModuleId
-}
-
-export type ScoreChip = {
-  id: string
-  label: string
-  value: string
-  moduleId: ResearchModuleId
-}
-
-export type GapItem = {
-  id: string
-  severity: GateSeverity
-  message: string
-  moduleId: ResearchModuleId
-  cta?: ResearchModuleId
-}
-
-export type OverviewState = {
-  version: 1
-  modules: {
-    literature?: { status: ModulePipelineStatus; packetId?: string }
-    idea?: { status: ModulePipelineStatus; cardId?: string }
-    experiment?: { status: ModulePipelineStatus; recordId?: string }
-    writing?: { status: ModulePipelineStatus }
-    polish?: { status: ModulePipelineStatus }
-    figures?: { status: ModulePipelineStatus }
-    review?: { status: ModulePipelineStatus }
-    overview?: { status: ModulePipelineStatus }
-  }
-  passport: PassportItem[]
-  scores: ScoreChip[]
-  gaps: GapItem[]
-  readiness: "red" | "yellow" | "green"
-  nextActions: { label: string; moduleId: ResearchModuleId }[]
-  locale: OverviewLocale
-  notes?: string
-  updatedAt: string
-}
+import type {
+  LiteratureReviewResult,
+  GateSeverity,
+  Locale as OverviewLocale,
+  GateResult,
+  ModulePipelineStatus,
+  PassportItem,
+  ScoreChip,
+  GapItem,
+  OverviewState
+} from "@/lib/research-contracts"
+export type {
+  GateSeverity,
+  Locale as OverviewLocale,
+  ModulePipelineStatus,
+  PassportItem,
+  ScoreChip,
+  GapItem,
+  OverviewState
+} from "@/lib/research-contracts"
 
 /** Workflow order for the pipeline strip (not left-nav order). */
 export const OVERVIEW_PIPELINE: ResearchModuleId[] = [
@@ -80,491 +59,618 @@ export const OVERVIEW_PIPELINE: ResearchModuleId[] = [
 ]
 
 export type OverviewInputs = {
-  literatureReview: LiteratureReviewResult | null
-  ideaCard: IdeaCard | null
+  inputs?: ResearchInputs
+  literatureReview?: LiteratureReviewResult | null
+  ideaCard?: IdeaCard | null
   ideaCandidatesCount?: number
-  experimentRecord: ExperimentRecord | null
-  writingSession: WritingSession | null
-  figureSession: FigureSession | null
-  reviewSession: ReviewSession | null
+  experimentRecord?: ExperimentRecord | null
+  writingSession?: WritingSession | null
+  figureSession?: FigureSession | null
+  reviewSession?: ReviewSession | null
   locale?: OverviewLocale
   notes?: string
 }
 
-function worstGate(
-  severities: GateSeverity[]
-): GateSeverity {
-  if (severities.includes("BLOCK")) return "BLOCK"
-  if (severities.includes("WARN")) return "WARN"
-  if (severities.includes("INFO")) return "INFO"
-  if (severities.includes("CLEAR")) return "CLEAR"
-  return "INFO"
+// Unknown dates stay unknown, including for a v1 file without any timestamps.
+function latestDate(...values: (string | undefined)[]): string {
+  let latest = ""
+  for (const value of values) {
+    if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
+      continue
+    if (!latest || Date.parse(value) > Date.parse(latest)) latest = value
+  }
+  return latest
 }
 
-function writingHasPolish(session: WritingSession | null): boolean {
-  if (!session?.current && !session?.history?.length) return false
-  const modes = [
-    session.current?.mode,
-    ...(session.history || []).map(h => h.bundle?.mode)
-  ]
-  return modes.some(
-    m =>
-      m === "polish" ||
-      m === "revise_feedback" ||
-      m === "revise_scoped"
-  )
+function summary(value: string, limit = 200): string {
+  const text = value.replace(/\s+/g, " ").trim()
+  return text.length > limit ? text.slice(0, limit - 1) + "…" : text
 }
 
-function writingHasDraft(session: WritingSession | null): boolean {
-  return Boolean(session?.current?.content?.trim() || session?.history?.length)
+const rank = { BLOCK: 0, WARN: 1, INFO: 2, CLEAR: 3 }
+type Stage = Exclude<ResearchModuleId, "overview">
+type Artifact = Pick<PassportItem, "id" | "kind" | "title"> & {
+  createdAt?: string
 }
 
 export function buildOverviewState(input: OverviewInputs): OverviewState {
-  const locale: OverviewLocale =
+  const {
+    literatureReview: lit,
+    ideaCard: idea,
+    experimentRecord: record,
+    inputs
+  } = input
+  const draft = input.writingSession?.current
+  const review = input.reviewSession?.current
+  const locale =
     input.locale ||
-    (input.ideaCard?.locale === "zh" ||
-    input.reviewSession?.current?.locale === "zh"
-      ? "zh"
-      : "en")
+    draft?.locale ||
+    review?.locale ||
+    idea?.locale ||
+    lit?.locale ||
+    "en"
   const zh = locale === "zh"
   const passport: PassportItem[] = []
   const scores: ScoreChip[] = []
   const gaps: GapItem[] = []
   const modules: OverviewState["modules"] = {}
 
-  // —— Literature ——
-  const lit = input.literatureReview
-  if (lit) {
-    const paperN = lit.papers?.length || 0
-    const lim = lit.quality?.limitations?.length || 0
-    modules.literature = {
-      status: paperN > 0 ? "ready" : "partial",
-      packetId: lit.topic?.slice(0, 48)
+  // Derive each badge, passport entry and action from the same findings.
+  function gap(
+    moduleId: Stage,
+    id: string,
+    severity: GateSeverity,
+    message: string
+  ) {
+    gaps.push({
+      id,
+      moduleId,
+      cta: moduleId,
+      severity,
+      message: summary(message)
+    })
+  }
+
+  function checks(moduleId: Stage, gates: GateResult[] = [], figure?: number) {
+    const prefix = figure ? (zh ? "图 " : "Figure ") + figure + " · " : ""
+    const seen = new Set<string>()
+    for (const g of [...gates].sort(
+      (a, b) => rank[a?.severity] - rank[b?.severity]
+    )) {
+      if (g?.severity !== "BLOCK" && g?.severity !== "WARN") continue
+      const id = [moduleId, figure, "gate", g.id].filter(Boolean).join("-")
+      if (seen.has(id)) continue
+      seen.add(id)
+      gap(moduleId, id, g.severity, prefix + (g.message || g.fixHint || g.id))
     }
-    passport.push({
+  }
+
+  function stage(
+    moduleId: Stage,
+    status: ModulePipelineStatus,
+    item?: Artifact,
+    related: GateResult[] = []
+  ) {
+    let gateSummary: GateSeverity = status === "ready" ? "CLEAR" : "INFO"
+    for (const g of gaps) {
+      if (g.moduleId === moduleId && rank[g.severity] < rank[gateSummary])
+        gateSummary = g.severity
+    }
+    for (const g of related) {
+      if (rank[g.severity] < rank[gateSummary]) gateSummary = g.severity
+    }
+    modules[moduleId] = {
+      status:
+        gateSummary === "BLOCK"
+          ? "blocked"
+          : gateSummary === "WARN" && status === "ready"
+            ? "partial"
+            : status
+    }
+    if (item)
+      passport.push({
+        ...item,
+        moduleId,
+        gateSummary,
+        title: summary(item.title, 120),
+        createdAt: latestDate(item.createdAt)
+      })
+  }
+
+  if (lit) {
+    const gates = lit.gates ?? []
+    checks("literature", gates)
+    const questions = lit.researchQuestions ?? []
+    const accepted = latestDate(lit.acceptedAt)
+    if (!gates.some(g => g.severity === "BLOCK")) {
+      if (
+        !gates.length ||
+        !lit.papers?.length ||
+        !lit.evidence?.papers?.length ||
+        !lit.review?.sections?.length
+      ) {
+        gap(
+          "literature",
+          "gap-lit-checks",
+          "WARN",
+          zh
+            ? "综述或检索证据不完整，请重新检索并核对来源。"
+            : "Search again to restore missing survey text, evidence or checks."
+        )
+      } else if (questions.length < 2 || !questions.every(q => q.locked)) {
+        gap(
+          "literature",
+          "gap-lit-rq",
+          "WARN",
+          zh
+            ? "请锁定研究问题后重新检索。"
+            : "Lock the research questions and rerun the search."
+        )
+      } else if (!accepted) {
+        gap(
+          "literature",
+          "gap-lit-accept",
+          "WARN",
+          zh
+            ? "请核对文献原文并确认综述结论。"
+            : "Check the sources and confirm the survey conclusions."
+        )
+      }
+    }
+    stage("literature", accepted ? "ready" : "partial", {
       id: "lit",
       kind: "LiteraturePacket",
       title: lit.topic || (zh ? "文献包" : "Literature packet"),
-      createdAt: lit.evidence?.retrievedAt || new Date().toISOString(),
-      gateSummary: lim > 3 ? "WARN" : "CLEAR",
-      moduleId: "literature"
+      createdAt: latestDate(lit.createdAt) || lit.evidence?.retrievedAt
     })
-    if (lit.quality?.topicRelevanceEstimate != null) {
-      scores.push({
-        id: "lit-rel",
-        label: zh ? "文献相关度" : "Lit. relevance",
-        value: `${Math.round(lit.quality.topicRelevanceEstimate * 100) / 100}`,
-        moduleId: "literature"
-      })
-    }
-    if (lit.quality?.codeCoverage != null) {
-      scores.push({
-        id: "lit-code",
-        label: zh ? "代码覆盖" : "Code coverage",
-        value: `${Math.round(lit.quality.codeCoverage * 100)}%`,
-        moduleId: "literature"
-      })
-    }
-    if (!(lit.review?.gaps || []).length) {
-      gaps.push({
-        id: "gap-lit-gaps",
-        severity: "INFO",
-        message: zh ? "文献综述缺少明确 research gaps" : "Literature review has no explicit gaps",
-        moduleId: "literature",
-        cta: "literature"
-      })
+    if (modules.literature)
+      modules.literature.packetId = lit.createdAt || lit.evidence?.retrievedAt
+    if (lit.papers?.length) {
+      const metrics = [
+        [
+          "lit-rel",
+          zh ? "文献相关度估计" : "Estimated relevance",
+          lit.quality?.topicRelevanceEstimate
+        ],
+        [
+          "lit-code",
+          zh ? "含代码仓库链接的文献占比" : "Papers with repository links",
+          lit.quality?.codeCoverage
+        ]
+      ] as const
+      for (const [id, label, n] of metrics) {
+        if (Number.isFinite(n) && n >= 0 && n <= 1)
+          scores.push({
+            id,
+            label,
+            value: Math.round(n * 100) + "%",
+            moduleId: "literature"
+          })
+      }
     }
   } else {
-    modules.literature = { status: "empty" }
-    gaps.push({
-      id: "gap-lit",
-      severity: "WARN",
-      message: zh ? "尚未完成文献调研" : "Literature research not started",
-      moduleId: "literature",
-      cta: "literature"
-    })
+    gap(
+      "literature",
+      "gap-lit",
+      "WARN",
+      zh
+        ? "确定研究问题并检索文献。"
+        : "Define the questions and search the literature."
+    )
+    stage("literature", "empty")
   }
 
-  // —— Idea ——
-  const idea = input.ideaCard
   if (idea) {
-    const blocked = (idea.gates || []).some(g => g.severity === "BLOCK")
-    const warned = (idea.gates || []).some(g => g.severity === "WARN")
-    modules.idea = {
-      status: blocked ? "blocked" : "ready",
-      cardId: idea.id || idea.candidateId
+    const confirmed = isIdeaConfirmed(idea)
+    const gates = idea.gates ?? []
+    const fatal =
+      idea.fatalFlaws?.filter(f => f.severity === "FATAL").length ?? 0
+    const pivot = idea.verdict === "reject_and_pivot"
+    if (!idea.researchQuestions?.some(q => hasIdeaContent(q.text))) {
+      gap(
+        "idea",
+        "gap-rq",
+        "BLOCK",
+        zh
+          ? "请为选题补充可检验的研究问题。"
+          : "Add a testable research question to the idea."
+      )
     }
-    passport.push({
+    if (confirmed && idea.handoff?.forced) {
+      gap(
+        "idea",
+        "gap-forced",
+        fatal || pivot ? "BLOCK" : "WARN",
+        zh
+          ? "作者已确认带风险进入实验。请在投稿前复核选题风险。"
+          : "The author overrode the risk for experimentation. Reassess the idea before submission."
+      )
+    }
+    checks("idea", gates)
+    if (
+      (fatal || pivot) &&
+      !gates.some(g => g.severity === "BLOCK") &&
+      !confirmed
+    ) {
+      gap(
+        "idea",
+        "gap-fatal",
+        "BLOCK",
+        zh
+          ? "请处理致命风险或转向建议，重新评估选题。"
+          : "Address the fatal risk or pivot recommendation and reassess the idea."
+      )
+    }
+    if (
+      !confirmed &&
+      !gaps.some(g => g.moduleId === "idea" && g.severity === "BLOCK")
+    ) {
+      gap(
+        "idea",
+        "gap-idea-confirm",
+        "WARN",
+        zh
+          ? "请复核选题评估并确认进入实验。"
+          : "Check the evaluation and confirm the handoff to Experiment."
+      )
+    }
+    stage("idea", confirmed ? "ready" : "partial", {
       id: "idea",
       kind: "IdeaCard",
-      title: idea.title || idea.oneLiner || "Idea",
-      createdAt: idea.createdAt,
-      gateSummary: worstGate(
-        (idea.gates || []).map(g => g.severity as GateSeverity)
-      ),
-      moduleId: "idea"
+      title: idea.title || (zh ? "选题" : "Idea"),
+      createdAt: idea.createdAt
     })
-    if (idea.scores) {
-      const vals = Object.values(idea.scores)
-        .map(d => (d && typeof d.score === "number" ? d.score : null))
-        .filter((n): n is number => n != null)
-      if (vals.length) {
-        const avg = vals.reduce((a, b) => a + b, 0) / vals.length
-        scores.push({
-          id: "idea-avg",
-          label: zh ? "Idea 五维均分" : "Idea 5D avg",
-          value: `${Math.round(avg * 10) / 10}/5`,
-          moduleId: "idea"
-        })
-      }
-      for (const [k, v] of Object.entries(idea.scores)) {
-        if (v && typeof v.score === "number") {
-          scores.push({
-            id: `idea-${k}`,
-            label: k,
-            value: `${v.score}/5`,
-            moduleId: "idea"
-          })
-        }
-      }
-    }
-    if (!(idea.researchQuestions || []).length) {
-      gaps.push({
-        id: "gap-rq",
-        severity: "BLOCK",
-        message: zh ? "Idea 缺少可证伪研究问题（RQ）" : "Idea missing falsifiable RQs",
-        moduleId: "idea",
-        cta: "idea"
+    if (modules.idea) modules.idea.cardId = idea.id || idea.candidateId
+    const labels = zh
+      ? ["效果", "速度", "稳健性", "成本", "适用范围"]
+      : SCORE_KEYS
+    const values: number[] = []
+    for (const [index, key] of SCORE_KEYS.entries()) {
+      const dimension = idea.scores?.[key]
+      const n = dimension?.score
+      if (
+        !Number.isInteger(n) ||
+        n < 1 ||
+        n > 5 ||
+        !hasIdeaContent(dimension.rationale)
+      )
+        continue
+      values.push(n)
+      scores.push({
+        id: "idea-" + key,
+        label: labels[index],
+        value: n + "/5",
+        moduleId: "idea"
       })
     }
-    if (idea.fatalFlaws?.length) {
-      gaps.push({
-        id: "gap-fatal",
-        severity: "BLOCK",
-        message: zh
-          ? `存在 ${idea.fatalFlaws.length} 条致命缺陷记录`
-          : `${idea.fatalFlaws.length} fatal flaw(s) recorded`,
-        moduleId: "idea",
-        cta: "idea"
+    if (values.length === SCORE_KEYS.length) {
+      const avg = values.reduce((a, b) => a + b) / values.length
+      scores.push({
+        id: "idea-avg",
+        label: zh ? "选题五维均分" : "Idea average",
+        value: Math.round(avg * 10) / 10 + "/5",
+        moduleId: "idea"
       })
-    }
-    if (blocked || warned) {
-      for (const g of idea.gates || []) {
-        if (g.severity === "BLOCK" || g.severity === "WARN") {
-          gaps.push({
-            id: `idea-gate-${g.id}`,
-            severity: g.severity as GateSeverity,
-            message: g.message,
-            moduleId: "idea",
-            cta: "idea"
-          })
-        }
-      }
     }
   } else {
-    modules.idea = {
-      status: (input.ideaCandidatesCount || 0) > 0 ? "partial" : "empty"
-    }
-    gaps.push({
-      id: "gap-idea",
-      severity: "WARN",
-      message: zh ? "尚未确认 IdeaCard" : "No IdeaCard confirmed yet",
-      moduleId: "idea",
-      cta: "idea"
-    })
+    const candidates = Boolean(input.ideaCandidatesCount)
+    gap(
+      "idea",
+      "gap-idea",
+      "WARN",
+      candidates
+        ? zh
+          ? "请选择并评估候选选题。"
+          : "Choose and assess a candidate."
+        : zh
+          ? "提出一个可检验的选题。"
+          : "Propose a testable idea."
+    )
+    stage("idea", candidates ? "partial" : "empty")
   }
 
-  // —— Experiment ——
-  const exp = input.experimentRecord
-  if (exp) {
-    const blocked = (exp.gates || []).some(g => g.severity === "BLOCK")
-    modules.experiment = {
-      status: blocked
-        ? "blocked"
-        : exp.status === "interpreted" || exp.status === "results_attached"
-          ? "ready"
-          : "partial",
-      recordId: exp.ideaId || exp.createdAt
+  const experimentRecord = experimentForHandoff(record, idea)
+  const hasExperimentResults = hasAttachedResults(experimentRecord)
+  if (record) {
+    if (isExperimentStale(record, idea)) {
+      gap(
+        "experiment",
+        "gap-exp-stale",
+        "BLOCK",
+        zh
+          ? "实验对应旧选题。请按当前确认的选题重新设计实验。"
+          : "This experiment belongs to a previous idea. Rebuild the plan for the confirmed idea."
+      )
+    } else {
+      const gates = buildExperimentGates(record)
+      checks("experiment", gates)
+      if (!hasExperimentResults && !gates.some(g => g.id === "g5-no-results")) {
+        gap(
+          "experiment",
+          "gap-results",
+          "WARN",
+          record.status === "draft"
+            ? zh
+              ? "请确认并锁定实验方案。"
+              : "Check and lock the experiment plan."
+            : zh
+              ? "请附上运行日志或结果表。"
+              : "Attach the run logs or result tables."
+        )
+      }
     }
-    passport.push({
+    stage("experiment", hasExperimentResults ? "ready" : "partial", {
       id: "exp",
       kind: "ExperimentRecord",
-      title: zh
-        ? `实验 · ${exp.status}`
-        : `Experiment · ${exp.status}`,
-      createdAt: exp.updatedAt || exp.createdAt || new Date().toISOString(),
-      gateSummary: worstGate(
-        (exp.gates || []).map(g => g.severity as GateSeverity)
-      ),
-      moduleId: "experiment"
+      createdAt: record.createdAt,
+      title: hasExperimentResults
+        ? zh
+          ? "实验记录与结果"
+          : "Experiment and results"
+        : zh
+          ? "实验方案"
+          : "Experiment plan"
     })
-    const hasResults =
-      (exp.runLogs || []).some(x => String(x || "").trim()) ||
-      (exp.resultTables || []).some(x => String(x || "").trim())
-    if (!hasResults) {
-      gaps.push({
-        id: "gap-results",
-        severity: "WARN",
-        message: zh ? "实验尚无运行日志/结果表" : "No run logs / result tables yet",
-        moduleId: "experiment",
-        cta: "experiment"
-      })
-    }
-    for (const g of exp.gates || []) {
-      if (g.severity === "BLOCK" || g.severity === "WARN") {
-        gaps.push({
-          id: `exp-gate-${g.id}`,
-          severity: g.severity as GateSeverity,
-          message: g.message,
-          moduleId: "experiment",
-          cta: "experiment"
-        })
-      }
-    }
+    if (modules.experiment) modules.experiment.recordId = record.createdAt
   } else {
-    modules.experiment = { status: "empty" }
-    gaps.push({
-      id: "gap-exp",
-      severity: "INFO",
-      message: zh ? "尚未设计实验" : "Experiment not started",
-      moduleId: "experiment",
-      cta: "experiment"
-    })
+    gap(
+      "experiment",
+      "gap-exp",
+      "INFO",
+      zh
+        ? "如需实测数据，请设计实验。"
+        : "Plan an experiment if measurements are needed."
+    )
+    stage("experiment", "empty")
   }
 
-  // —— Writing ——
-  const writing = input.writingSession
-  const draftReady = writingHasDraft(writing)
-  if (draftReady && writing?.current) {
-    const b = writing.current
-    const blocked = (b.gates || []).some(g => g.severity === "BLOCK")
-    modules.writing = {
-      status: blocked ? "blocked" : b.content?.trim() ? "ready" : "partial"
+  const content = draft?.content?.trim() || ""
+  const isRevision = draft && POLISH_WRITING_MODES.includes(draft.mode)
+  const writingGates = draft
+    ? buildWritingGates(draft, { experimentRecord })
+    : []
+  const revisionGate = (g: GateResult) =>
+    g.id === "g7-pending-diff" || g.id === "feedback-pending"
+  if (draft && content) {
+    checks(
+      "writing",
+      writingGates.filter(g => !revisionGate(g))
+    )
+    if (draft.mode === "outline") {
+      gap(
+        "writing",
+        "gap-outline",
+        "WARN",
+        zh ? "当前仅有大纲，请补充正文。" : "Expand the outline into a draft."
+      )
+    } else if (draft.publicationMode !== "final") {
+      gap(
+        "writing",
+        "gap-final",
+        "WARN",
+        zh
+          ? "当前为草稿。请切换到定稿模式核对正文。"
+          : "Check the current draft in Final mode."
+      )
     }
-    passport.push({
-      id: "writing",
-      kind: "WritingBundle",
-      title: zh
-        ? `撰写 · ${b.mode}${b.section ? ` · ${b.section}` : ""}`
-        : `Writing · ${b.mode}${b.section ? ` · ${b.section}` : ""}`,
-      createdAt: b.createdAt,
-      gateSummary: worstGate(
-        (b.gates || []).map(g => g.severity as GateSeverity)
-      ),
-      moduleId: "writing"
-    })
-    for (const g of b.gates || []) {
-      if (g.severity === "BLOCK" || g.severity === "WARN") {
-        gaps.push({
-          id: `write-gate-${g.id}`,
-          severity: g.severity as GateSeverity,
-          message: g.message,
-          moduleId: "writing",
-          cta: "writing"
-        })
-      }
-    }
-  } else if (draftReady) {
-    // History exists but current cleared — still partial, not empty
-    const hist = writing?.history?.[0]
-    modules.writing = { status: "partial" }
-    if (hist?.bundle) {
-      passport.push({
+    stage(
+      "writing",
+      "ready",
+      {
+        id: "writing",
+        kind: "WritingBundle",
+        createdAt: draft.createdAt,
+        title:
+          draft.mode === "outline"
+            ? zh
+              ? "论文大纲"
+              : "Outline"
+            : zh
+              ? "当前稿件"
+              : "Current manuscript"
+      },
+      writingGates
+    )
+  } else {
+    const previous = input.writingSession?.history?.[0]
+    if (previous?.bundle) {
+      gap(
+        "writing",
+        "gap-writing-history",
+        "WARN",
+        zh
+          ? "当前稿为空，请从历史版本恢复或撰写正文。"
+          : "Restore a saved version or write a current draft."
+      )
+      stage("writing", "partial", {
         id: "writing-hist",
         kind: "WritingBundle",
-        title: zh
-          ? `撰写历史 · ${hist.label || hist.bundle.mode}`
-          : `Writing history · ${hist.label || hist.bundle.mode}`,
-        createdAt: hist.createdAt || hist.bundle.createdAt,
-        gateSummary: worstGate(
-          (hist.bundle.gates || []).map(g => g.severity as GateSeverity)
-        ),
-        moduleId: "writing"
+        createdAt: previous.createdAt,
+        title: zh ? "历史稿件" : "Archived draft"
       })
+    } else {
+      gap(
+        "writing",
+        "gap-writing",
+        "WARN",
+        zh ? "撰写或载入正文。" : "Write or load a draft."
+      )
+      stage("writing", "empty")
     }
-  } else {
-    modules.writing = { status: "empty" }
-    gaps.push({
-      id: "gap-writing",
-      severity: "WARN",
-      message: zh ? "尚无撰写正文" : "No drafting manuscript yet",
-      moduleId: "writing",
-      cta: "writing"
-    })
   }
 
-  // —— Figures ——
-  const figs = input.figureSession?.figures || []
-  if (figs.length) {
-    const anyBlock = figs.some(f =>
-      (f.gates || []).some(g => g.severity === "BLOCK")
-    )
-    modules.figures = { status: anyBlock ? "blocked" : "ready" }
-    passport.push({
+  const figures = input.figureSession?.figures ?? []
+  if (figures.length) {
+    for (const [index, spec] of figures.entries()) {
+      checks(
+        "figures",
+        buildFigureGates(spec, { hasExperimentResults, experimentRecord }),
+        index + 1
+      )
+    }
+    stage("figures", "ready", {
       id: "figures",
       kind: "FigureSet",
-      title: zh ? `图表 ×${figs.length}` : `Figures ×${figs.length}`,
-      createdAt: figs[0]?.createdAt || new Date().toISOString(),
-      gateSummary: anyBlock
-        ? "BLOCK"
-        : figs.some(f => (f.gates || []).some(g => g.severity === "WARN"))
-          ? "WARN"
-          : "CLEAR",
-      moduleId: "figures"
+      title: (zh ? "图表 × " : "Figures × ") + figures.length,
+      createdAt: latestDate(...figures.map(f => f.createdAt))
     })
   } else {
-    modules.figures = { status: "empty" }
-    gaps.push({
-      id: "gap-figures",
-      severity: "INFO",
-      message: zh ? "尚未生成图表规格" : "No figure specs yet",
-      moduleId: "figures",
-      cta: "figures"
-    })
+    gap(
+      "figures",
+      "gap-figures",
+      "INFO",
+      zh
+        ? "如需图表，请填写图表主张。"
+        : "Define a claim for any figures you need."
+    )
+    stage("figures", "empty")
   }
 
-  // —— Review ——
-  const review = input.reviewSession?.current
   if (review) {
-    const blocked =
-      review.readiness === "red" ||
-      (review.gates || []).some(g => g.severity === "BLOCK") ||
-      (review.checklist || []).some(c => c.severity === "CRITICAL")
-    modules.review = { status: blocked ? "blocked" : "ready" }
-    passport.push({
-      id: "review",
-      kind: "ReviewReport",
-      title: zh
-        ? `审稿 · ${review.decisionTendency || "n/a"} · ${review.overall ?? "—"}/10`
-        : `Review · ${review.decisionTendency || "n/a"} · ${review.overall ?? "—"}/10`,
-      createdAt: review.createdAt,
-      gateSummary: blocked
-        ? "BLOCK"
-        : review.readiness === "yellow"
-          ? "WARN"
-          : "CLEAR",
-      moduleId: "review"
-    })
-    if (review.overall != null) {
+    const manuscript = inputs?.reviewManual
+      ? inputs.reviewManuscript || ""
+      : draft?.content || ""
+    const differentDraft = Boolean(
+      inputs?.reviewManual && content && manuscript.trim() !== content
+    )
+    const checked = reviewForManuscript(
+      review,
+      manuscript,
+      draft,
+      experimentRecord,
+      inputs?.reviewTruncated
+    )
+    if (differentDraft) {
+      gap(
+        "review",
+        "gap-review-draft",
+        "BLOCK",
+        zh
+          ? "手动送审稿与写作稿不同。请导入当前写作稿并重新审稿。"
+          : "The manual review text differs from the writing draft. Import and review the current draft."
+      )
+    }
+    checks("review", checked.gates)
+    const stale =
+      differentDraft || checked.gates.some(g => g.id === "review-stale")
+    const n = checked.overall
+    if (!stale && n != null && Number.isInteger(n) && n >= 1 && n <= 10) {
       scores.push({
         id: "review-overall",
-        label: zh ? "审稿 Overall" : "Review overall",
-        value: `${review.overall}/10`,
+        label: zh ? "审稿总分" : "Review overall",
+        value: n + "/10",
         moduleId: "review"
       })
     }
-    const critical = (review.checklist || []).filter(
-      c => c.severity === "CRITICAL"
-    )
-    if (critical.length) {
-      gaps.push({
-        id: "gap-critical",
-        severity: "BLOCK",
-        message: zh
-          ? `${critical.length} 条 CRITICAL 未清`
-          : `${critical.length} CRITICAL item(s) open`,
-        moduleId: "review",
-        cta: "review"
-      })
-    }
-    const unconfirmed = (review.responseOutline || []).filter(
-      r => !r.confirmed
-    )
-    if (unconfirmed.length) {
-      gaps.push({
-        id: "gap-response",
-        severity: "WARN",
-        message: zh
-          ? `${unconfirmed.length} 条返修提纲未确认`
-          : `${unconfirmed.length} response item(s) unconfirmed`,
-        moduleId: "review",
-        cta: "review"
-      })
-    }
-  } else {
-    modules.review = { status: "empty" }
-    gaps.push({
-      id: "gap-review",
-      severity: "INFO",
-      message: zh ? "尚未运行预投稿审稿" : "Pre-submission review not run",
-      moduleId: "review",
-      cta: "review"
-    })
-  }
-
-  // —— Polish ——
-  if (writingHasPolish(writing)) {
-    modules.polish = { status: "ready" }
-    passport.push({
-      id: "polish",
-      kind: "PolishBundle",
-      title: zh ? "润色/改稿记录" : "Polish / revise history",
-      createdAt:
-        writing?.current?.createdAt || new Date().toISOString(),
-      gateSummary: "CLEAR",
-      moduleId: "polish"
+    stage("review", "ready", {
+      id: "review",
+      kind: "ReviewReport",
+      createdAt: review.createdAt,
+      title: stale
+        ? zh
+          ? "旧版或其他稿件的审稿报告"
+          : "Review of another version"
+        : zh
+          ? "审稿报告"
+          : "Review report"
     })
   } else {
-    modules.polish = { status: draftReady ? "partial" : "empty" }
-    if (draftReady) {
-      gaps.push({
-        id: "gap-polish",
-        severity: "INFO",
-        message: zh
-          ? "已有初稿，可进入润色/返修"
-          : "Draft exists — polish / revise available",
-        moduleId: "polish",
-        cta: "polish"
-      })
-    }
+    gap(
+      "review",
+      "gap-review",
+      "WARN",
+      zh
+        ? "请对当前稿件进行投稿前审稿。"
+        : "Review the current manuscript before submission."
+    )
+    stage(
+      "review",
+      inputs?.reviewManual && inputs.reviewManuscript?.trim()
+        ? "partial"
+        : "empty"
+    )
   }
 
-  // —— Overview self ——
-  const hasAny = passport.length > 0
-  modules.overview = { status: hasAny ? "ready" : "empty" }
+  if (draft && content && isRevision && typeof draft.polishBase === "string") {
+    const confirmed = hasConfirmedPolish(draft)
+    checks("polish", writingGates.filter(revisionGate))
+    if (!confirmed && !writingGates.some(revisionGate)) {
+      gap(
+        "polish",
+        "gap-polish",
+        "INFO",
+        zh
+          ? "当前版本没有已采纳的改动。"
+          : "No edits were accepted for this version."
+      )
+    }
+    stage(
+      "polish",
+      confirmed ? "ready" : "partial",
+      {
+        id: "polish",
+        kind: "PolishBundle",
+        createdAt: draft.createdAt,
+        title: confirmed
+          ? zh
+            ? "作者已采纳修改"
+            : "Author-approved edits"
+          : zh
+            ? "修改建议"
+            : "Proposed edits"
+      },
+      writingGates
+    )
+  } else if (content || inputs?.polishDraft?.trim()) {
+    checks("polish", writingGates.filter(revisionGate))
+    if (!writingGates.some(revisionGate)) {
+      gap(
+        "polish",
+        "gap-polish",
+        "INFO",
+        content
+          ? zh
+            ? "可按需润色或返修当前稿件。"
+            : "Polish or revise the draft if needed."
+          : zh
+            ? "请先载入粘贴的稿件。"
+            : "Load the pasted draft before revising."
+      )
+    }
+    stage("polish", "partial")
+  } else {
+    stage("polish", "empty")
+  }
 
-  const readiness: OverviewState["readiness"] = gaps.some(
-    g => g.severity === "BLOCK"
+  // Stable ties follow the workflow. Fix existing work before suggesting new modules.
+  gaps.sort(
+    (a, b) =>
+      rank[a.severity] - rank[b.severity] ||
+      Number(modules[a.moduleId]?.status === "empty") -
+        Number(modules[b.moduleId]?.status === "empty")
   )
-    ? "red"
-    : gaps.some(g => g.severity === "WARN")
-      ? "yellow"
-      : hasAny
-        ? "green"
-        : "yellow"
-
-  // Next actions: first BLOCK/WARN gaps, else next empty module in pipeline
+  const readiness =
+    gaps[0]?.severity === "BLOCK"
+      ? "red"
+      : !passport.length || gaps[0]?.severity === "WARN"
+        ? "yellow"
+        : "green"
+  modules.overview = {
+    status: !passport.length
+      ? "empty"
+      : readiness === "red"
+        ? "blocked"
+        : readiness === "yellow"
+          ? "partial"
+          : "ready"
+  }
   const nextActions: OverviewState["nextActions"] = []
-  const seen = new Set<string>()
-  for (const g of gaps) {
-    if (
-      (g.severity === "BLOCK" || g.severity === "WARN") &&
-      g.cta &&
-      !seen.has(g.cta)
-    ) {
-      seen.add(g.cta)
-      nextActions.push({
-        label: g.message,
-        moduleId: g.cta
-      })
-    }
-    if (nextActions.length >= 3) break
+  for (const { cta, message, severity } of gaps) {
+    if (severity === "INFO" && readiness !== "green") break
+    if (!cta || nextActions.some(action => action.moduleId === cta)) continue
+    nextActions.push({ moduleId: cta, label: message })
+    if (nextActions.length === 3) break
   }
-  if (nextActions.length < 3) {
-    for (const id of OVERVIEW_PIPELINE) {
-      if (id === "overview") continue
-      const st = modules[id as keyof typeof modules]?.status
-      if ((st === "empty" || st === "partial") && !seen.has(id)) {
-        seen.add(id)
-        nextActions.push({
-          label: zh ? `前往「${id}」继续` : `Continue in ${id}`,
-          moduleId: id
-        })
-      }
-      if (nextActions.length >= 4) break
-    }
-  }
-
   return {
     version: 1,
     modules,
@@ -575,64 +681,145 @@ export function buildOverviewState(input: OverviewInputs): OverviewState {
     nextActions,
     locale,
     notes: input.notes,
-    updatedAt: new Date().toISOString()
+    updatedAt: latestDate(
+      ...passport.map(p => p.createdAt),
+      lit?.acceptedAt,
+      idea?.handoff?.confirmedAt,
+      record?.updatedAt
+    )
   }
 }
 
+/** The v1 notes importer also supports old passports without scores or CTAs. */
 export function isOverviewState(value: unknown): value is OverviewState {
-  return Boolean(
-    value &&
-      typeof value === "object" &&
-      (value as OverviewState).version === 1 &&
-      Array.isArray((value as OverviewState).passport)
+  if (!value || typeof value !== "object") return false
+  const { version, notes, passport } = value as Partial<OverviewState>
+  return (
+    version === 1 &&
+    (notes == null || typeof notes === "string") &&
+    Array.isArray(passport) &&
+    passport.every(
+      p =>
+        typeof p?.kind === "string" &&
+        typeof p.title === "string" &&
+        Object.hasOwn(rank, p.gateSummary)
+    )
   )
 }
 
 export function normalizeOverviewState(raw: unknown): OverviewState | null {
-  if (!raw) return null
-  if (isOverviewState(raw)) return raw
-  return null
+  return isOverviewState(raw) ? raw : null
+}
+
+const materialNames: Record<string, [string, string]> = {
+  LiteraturePacket: ["文献综述", "Literature survey"],
+  IdeaCard: ["选题卡", "Research idea"],
+  ExperimentRecord: ["实验记录", "Experiment record"],
+  WritingBundle: ["稿件", "Manuscript"],
+  FigureSet: ["图表", "Figures"],
+  ReviewReport: ["审稿报告", "Review report"],
+  PolishBundle: ["修改记录", "Revisions"]
+}
+
+export function materialName(kind: string, zh: boolean) {
+  return Object.hasOwn(materialNames, kind)
+    ? materialNames[kind][zh ? 0 : 1]
+    : kind
 }
 
 export function overviewToMarkdown(state: OverviewState): string {
+  const zh = state.locale === "zh"
+  const unknown = zh ? "时间未记录" : "Date not recorded"
+  const names = {
+    literature: "文献",
+    idea: "选题",
+    experiment: "实验",
+    writing: "撰写",
+    figures: "图表",
+    review: "审稿",
+    polish: "润色",
+    overview: "总览"
+  }
+  const name = (moduleId: ResearchModuleId) => (zh ? names[moduleId] : moduleId)
+  const statuses = {
+    empty: "空",
+    partial: "待核对",
+    blocked: "受阻",
+    ready: "检查通过"
+  }
+  const readiness = {
+    red: zh ? "存在阻断项" : "Blocked",
+    yellow: zh ? "待核对" : "Needs verification",
+    green: zh
+      ? "检查通过，待作者确认"
+      : "Checks passed, awaiting author approval"
+  }
   const lines = [
-    `# Paper Overview · readiness ${state.readiness}`,
+    "# " +
+      (zh ? "论文总览" : "Paper overview") +
+      " · " +
+      readiness[state.readiness],
     "",
-    `- Updated: ${state.updatedAt}`,
-    `- Locale: ${state.locale}`,
+    zh ? "投稿仍需作者确认。" : "Submission requires author approval.",
+    "",
+    "- " +
+      (zh ? "最近记录" : "Latest record") +
+      " · " +
+      (latestDate(state.updatedAt) || unknown),
     ""
   ]
-  lines.push("## Pipeline", "")
-  for (const id of OVERVIEW_PIPELINE) {
-    const st = state.modules[id as keyof typeof state.modules]?.status || "empty"
-    lines.push(`- ${id}: **${st}**`)
+  function section(title: string) {
+    lines.push("", "## " + title, "")
   }
-  lines.push("", "## Passport", "")
-  for (const p of state.passport) {
+  if (state.nextActions?.length) {
+    section(zh ? "下一步" : "Next actions")
+    for (const action of state.nextActions) {
+      lines.push(
+        "- " +
+          (typeof action === "string"
+            ? action
+            : name(action.moduleId) + " · " + action.label)
+      )
+    }
+  }
+  section(zh ? "研究进度" : "Research progress")
+  for (const id of OVERVIEW_PIPELINE) {
+    const status = state.modules?.[id]?.status || "empty"
+    lines.push("- " + name(id) + " · " + (zh ? statuses[status] : status))
+  }
+  section(zh ? "材料清单" : "Research materials")
+  for (const item of state.passport) {
     lines.push(
-      `- \`${p.kind}\` ${p.title} · ${p.gateSummary} · ${p.createdAt}`
+      "- [" +
+        item.gateSummary +
+        "] " +
+        materialName(item.kind, zh) +
+        " · " +
+        summary(item.title) +
+        " · " +
+        (latestDate(item.createdAt) || unknown)
     )
   }
-  if (state.scores.length) {
-    lines.push("", "## Scores", "")
-    for (const s of state.scores) {
-      lines.push(`- ${s.label}: ${s.value}`)
-    }
+  if (state.scores?.length) {
+    section(zh ? "指标与评分" : "Indicators and scores")
+    for (const chip of state.scores)
+      lines.push("- " + chip.label + " · " + chip.value)
   }
-  if (state.gaps.length) {
-    lines.push("", "## Gaps", "")
-    for (const g of state.gaps) {
-      lines.push(`- **${g.severity}** [${g.moduleId}] ${g.message}`)
-    }
-  }
-  if (state.nextActions.length) {
-    lines.push("", "## Next", "")
-    for (const a of state.nextActions) {
-      lines.push(`- → ${a.moduleId}: ${a.label}`)
-    }
+  if (state.gaps?.length) {
+    section(zh ? "待核对事项" : "Open issues")
+    for (const item of state.gaps)
+      lines.push(
+        "- **" +
+          item.severity +
+          "** [" +
+          name(item.moduleId) +
+          "] " +
+          item.message
+      )
   }
   if (state.notes?.trim()) {
-    lines.push("", "## Notes", "", state.notes.trim())
+    section(zh ? "备注" : "Notes")
+    lines.push(state.notes)
   }
   return lines.join("\n")
 }

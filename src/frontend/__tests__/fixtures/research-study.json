@@ -1,0 +1,114 @@
+{
+  "topic": "Reporting literature searches with PRISMA-S",
+  "paper": {
+    "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+    "authors": [{ "name": "Melissa L. Rethlefsen" }, { "name": "Shona Kirtley" }],
+    "year": 2021,
+    "url": "https://doi.org/10.1186/s13643-020-01542-z",
+    "externalIds": { "DOI": "10.1186/s13643-020-01542-z" },
+    "abstract": "Fixture paraphrase. PRISMA-S provides a checklist to help authors describe the searches performed during systematic reviews."
+  },
+  "questions": [
+    { "id": "RQ1", "text": "What reporting task does the checklist address?", "locked": true },
+    { "id": "RQ2", "text": "Does this abstract compare two logging tools?", "locked": true }
+  ],
+  "literature": {
+    "papers": [{ "id": "P1", "summary": "Guidance for reporting literature searches [P1]." }],
+    "review": {
+      "abstract": "PRISMA-S addresses search reporting [P1].",
+      "sections": [{ "heading": "Search documentation", "content": "The checklist guides authors describing their searches [P1]." }],
+      "answersToRQs": [
+        { "questionId": "RQ1", "answer": "It addresses reporting of literature searches [P1]." },
+        { "questionId": "RQ2", "answer": "A comparison of logging tools is absent from the supplied abstract [P1]." }
+      ],
+      "gaps": ["The supplied abstract does not compare logging formats [P1]."]
+    }
+  },
+  "candidate": {
+    "id": "C1",
+    "title": "Structured search logs",
+    "oneLiner": "Compare recorded fields in a structured search log and a free-text note.",
+    "paperType": "novel_method"
+  },
+  "evaluation": {
+    "researchQuestions": [{ "id": "RQ1", "text": "Does a template capture more fields on a matched task?" }],
+    "hypotheses": [{
+      "questionId": "RQ1",
+      "prediction": "A template captures more fields.",
+      "comparator": "Free-text note",
+      "outcome": "Number of recorded fields",
+      "falsifier": "The template records the same number of fields or fewer."
+    }],
+    "scores": {
+      "higher": { "score": 4, "rationale": "Predefined fields may help completeness." },
+      "faster": { "score": 2, "rationale": "Manual entry may take more time." },
+      "stronger": { "score": 3, "rationale": "Prompting may reduce omissions." },
+      "cheaper": { "score": 3, "rationale": "Both formats use plain text." },
+      "broader": { "score": 2, "rationale": "The fixture only covers one task." }
+    },
+    "fatalFlaws": [],
+    "verdict": "accept_with_revisions"
+  },
+  "recipe": {
+    "hypotheses": ["A template captures more fields."],
+    "baselines": [{ "name": "Note", "why": "Current manual log" }],
+    "datasets": ["Synthetic search task"],
+    "metrics": ["Recorded fields"],
+    "ablations": ["Remove field labels"],
+    "robustnessChecks": ["Repeat on another task"],
+    "computePlan": "Count fields locally",
+    "expectedArtifacts": ["fields.csv"],
+    "failureCriteria": "The field count does not increase."
+  },
+  "csv": "format,fields\nNote,4\nTemplate,6",
+  "interpretation": {
+    "hypothesisOutcomes": [{
+      "hypothesis": "A template captures more fields.",
+      "outcome": "support",
+      "note": "The template captured more fields on this task.",
+      "evidence": [{ "source": "table:1", "quote": "Note,4\nTemplate,6" }]
+    }],
+    "claimChecks": [{
+      "claim": "The template captured more fields on this task.",
+      "verdict": "ALIGNED",
+      "evidence": [{ "source": "table:1", "quote": "Note,4\nTemplate,6" }]
+    }],
+    "risks": ["One synthetic task cannot establish generality."],
+    "summary": "Limited to this synthetic example."
+  },
+  "draft": {
+    "content": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task.",
+    "evidenceMap": [
+      { "id": "E1", "source": "P1", "level": "L2", "supports": "Scope of the checklist", "cannotSupport": "Field counts" },
+      { "id": "E2", "source": "table:1", "level": "L1", "quote": "Note,4\nTemplate,6", "supports": "Counts on the synthetic task", "cannotSupport": "General performance" }
+    ]
+  },
+  "figure": {
+    "layoutNotes": "Compare counts on the same scale.",
+    "captionDraft": "Fields recorded on the synthetic search task.",
+    "chartSpec": { "chartType": "bar", "xKey": "format", "series": [{ "key": "fields" }] }
+  },
+  "review": {
+    "checklist": [{
+      "id": "C1", "severity": "INFO", "dimension": "macro_logic",
+      "detail": "Keep the scope limitation visible.",
+      "quote": "The observation is limited to this task."
+    }],
+    "perspectives": [
+      { "name": "Methods", "questions": ["How were fields counted?"] },
+      { "name": "Evidence", "questions": ["Can the table be shared?"] },
+      { "name": "Scope", "questions": ["Is the task representative?"] }
+    ],
+    "dimensionScores": { "macro_logic": 8, "writing_detail": 7, "grammar": 8 },
+    "rankedWeaknesses": ["Explain how the task was constructed."]
+  },
+  "polish": {
+    "content": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. This observation applies only to the task shown.",
+    "pendingSemanticDiffs": [{
+      "before": "The observation is limited to this task.",
+      "after": "This observation applies only to the task shown.",
+      "reason": "Clarify the boundary of the example.",
+      "accepted": true
+    }]
+  }
+}

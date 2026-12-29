@@ -1,67 +1,82 @@
+import type { ResearchModuleId } from "@/lib/research-modules"
+import type { WritingMode } from "@/lib/writing-types"
+
 /**
- * Silent research-workflow router.
- * Maps user intent / canvas mode → Supervisor-Skills + scientific-feedback
- * procedures without exposing skill names in the UI.
+ * One explicit route per research operation. UI modes, chat shortcuts and
+ * server procedures share this table. Overview is a local aggregation, so it
+ * has no model route. Rationale: docs/research-methods.md.
  */
-
-export type ResearchStage =
-  | "ideate"
-  | "evaluate"
-  | "survey"
-  | "structure"
-  | "draft"
-  | "polish"
-  | "review"
-  | "figures"
+type ModelModule = Exclude<ResearchModuleId, "overview">
+type Operation =
+  | Exclude<ModelModule, "idea" | "writing" | "polish">
   | "brainstorm"
+  | "evaluate"
+  | WritingMode
 
-/** Canvas mode or free-form intent → primary skill directory id */
-export const STAGE_TO_SKILL: Record<string, string> = {
-  idle: "",
-  evaluator: "idea-evaluator",
-  evaluate: "idea-evaluator",
-  ideate: "idea-evaluator",
-  drafting: "intro-drafter",
-  draft: "intro-drafter",
-  structure: "tech-paper-template",
-  "tech-paper": "tech-paper-template",
-  benchmark: "benchmark-paper-template",
-  "literature-review": "literature-review",
+const draft = ["writing", "paper-writer", "scientific-feedback"] as const
+const revise = ["polish", "paper-polish", "scientific-feedback"] as const
+
+// [owner, primary procedure, optional supporting procedure]
+export const RESEARCH_TASKS = {
+  literature: ["literature", "literature-review", "deep-research"],
+  brainstorm: ["idea", "brainstorm"],
+  evaluate: ["idea", "idea-evaluator"],
+  experiment: ["experiment", "benchmark-paper-template", "tech-paper-template"],
+  outline: ["writing", "tech-paper-template", "paper-writer"],
+  draft_section: draft,
+  intro: ["writing", "intro-drafter", "scientific-feedback"],
+  nature_style: draft,
+  figures: ["figures", "figure-designer", "drawio-reconstruction"],
+  review: ["review", "pre-submission-reviewer", "scientific-feedback"],
+  polish: revise,
+  revise_feedback: revise,
+  revise_scoped: revise
+} as const satisfies Record<Operation, readonly [ModelModule, string, string?]>
+
+export type ResearchTask = keyof typeof RESEARCH_TASKS
+export type ResearchProcedure = Exclude<
+  (typeof RESEARCH_TASKS)[ResearchTask][1 | 2],
+  undefined
+>
+
+const aliases: Record<string, ResearchTask> = {
+  evaluator: "evaluate",
+  ideate: "evaluate",
+  drafting: "intro",
+  draft: "intro",
+  structure: "outline",
+  "tech-paper": "outline",
+  benchmark: "experiment",
+  "literature-review": "literature",
+  write: "draft_section",
+  "paper-writer": "draft_section",
+  figure: "figures",
+  motivated_example: "figures",
+  solution_overview: "figures",
+  experimental_results: "figures",
+  design: "figures",
+  audit: "figures",
+  full: "review",
+  checklist: "review",
+  perspectives: "review",
+  response: "review",
+  "pre-submission": "review"
+}
+
+const chatOnly: Record<string, string> = {
   survey: "deep-research",
   "deep-research": "deep-research",
-  brainstorm: "brainstorm",
-  polish: "paper-polish",
-  revise_feedback: "paper-polish",
-  revise_scoped: "paper-polish",
-  write: "paper-writer",
-  "paper-writer": "paper-writer",
-  outline: "tech-paper-template",
-  draft_section: "paper-writer",
-  intro: "intro-drafter",
-  nature_style: "paper-writer",
-  review: "scientific-feedback",
   "scientific-feedback": "scientific-feedback",
-  "pre-submission": "pre-submission-reviewer",
-  figures: "figure-designer",
-  "knowledge-graph": "",
   vibe: "vibe-research-workflow"
 }
 
-/** Secondary skills to soft-compose for richer module behavior */
-export const STAGE_SUPPORT_SKILLS: Record<string, string[]> = {
-  evaluator: ["idea-evaluator"],
-  drafting: ["intro-drafter", "scientific-feedback"],
-  "literature-review": ["literature-review", "deep-research"],
-  brainstorm: ["brainstorm"],
-  review: ["scientific-feedback", "pre-submission-reviewer"],
-  polish: ["paper-polish", "scientific-feedback"],
-  revise_feedback: ["paper-polish", "scientific-feedback"],
-  revise_scoped: ["paper-polish"],
-  write: ["paper-writer", "intro-drafter"],
-  outline: ["tech-paper-template", "paper-writer"],
-  draft_section: ["paper-writer", "scientific-feedback"],
-  intro: ["intro-drafter", "scientific-feedback"],
-  nature_style: ["paper-writer"]
+export function procedureIdsForMode(mode: string): string[] {
+  const key = Object.hasOwn(aliases, mode) ? aliases[mode] : mode
+  if (Object.hasOwn(RESEARCH_TASKS, key)) {
+    const [, primary, support] = RESEARCH_TASKS[key as ResearchTask]
+    return support ? [primary, support] : [primary]
+  }
+  return Object.hasOwn(chatOnly, mode) ? [chatOnly[mode]] : []
 }
 
 /**
@@ -72,20 +87,59 @@ export function inferSkillIdFromText(text: string): string {
   const t = (text || "").toLowerCase()
 
   const rules: [RegExp, string][] = [
-    [/scientific feedback|peer review|review outline|manuscript feedback|paper feedback/, "scientific-feedback"],
-    [/pre[- ]?submission|proofread|audit before submission|camera[- ]?ready/, "pre-submission-reviewer"],
-    [/paper polish|improve (the )?tone|polish (this|the) (prose|writing|section)|润色|去AI腔|改稿|审稿意见/, "paper-polish"],
-    [/revise from feedback|scoped revise|局部改|按意见改/, "paper-polish"],
-    [/write (a |the )?(section|paper|abstract|methods|discussion)|paper writer|turn .* into paper|撰写|分节起草/, "paper-writer"],
-    [/deep research|survey (this|the)|research landscape|state of the art survey/, "deep-research"],
-    [/literature review|related work|文献综述|综述/, "literature-review"],
-    [/brainstorm|brain storm/, "brainstorm"],
-    [/evaluate (this |the )?idea|novelty check|is this a good research|score this idea/, "idea-evaluator"],
-    [/draft (an? )?intro|introduction outline|intro[- ]?drafter/, "intro-drafter"],
-    [/tech paper|paper skeleton|logical structure|thinking template/, "tech-paper-template"],
-    [/benchmark paper|evaluation suite|leaderboard paper/, "benchmark-paper-template"],
-    [/figure design|design (a )?figure|draw\.io|diagram reconstruction/, "figure-designer"],
-    [/vibe (research|coding|writing)|ai[- ]assisted research workflow/, "vibe-research-workflow"],
+    [
+      /按审稿意见修改|审稿意见改稿|回复审稿意见|revise from feedback|scoped revise|局部改|按意见改/,
+      "paper-polish"
+    ],
+    [
+      /scientific feedback|peer review|review outline|manuscript feedback|paper feedback|同行评审|审稿/,
+      "scientific-feedback"
+    ],
+    [
+      /pre[- ]?submission|proofread|audit before submission|camera[- ]?ready|投稿前检查|预审/,
+      "pre-submission-reviewer"
+    ],
+    [
+      /paper polish|improve (the )?tone|polish (this|the) (prose|writing|section)|润色|去ai腔|改稿/,
+      "paper-polish"
+    ],
+    [
+      /write (a |the )?(section|paper|abstract|methods|discussion)|paper writer|turn .* into paper|撰写|分节起草|论文初稿/,
+      "paper-writer"
+    ],
+    [
+      /deep research|survey (this|the)|research landscape|state of the art survey/,
+      "deep-research"
+    ],
+    [
+      /literature review|related work|文献综述|综述|文献调研|相关工作|文献检索|找文献/,
+      "literature-review"
+    ],
+    [/brainstorm|brain storm|头脑风暴/, "brainstorm"],
+    [
+      /evaluate (this |the )?idea|novelty check|is this a good research|score this idea|研究选题|评估选题|选题评估/,
+      "idea-evaluator"
+    ],
+    [
+      /draft (an? )?intro|introduction outline|intro[- ]?drafter|起草引言/,
+      "intro-drafter"
+    ],
+    [
+      /tech paper|paper skeleton|logical structure|thinking template/,
+      "tech-paper-template"
+    ],
+    [
+      /benchmark paper|evaluation suite|leaderboard paper|experiment design|design an experiment|实验设计|设计实验|实验方案|实验配方/,
+      "benchmark-paper-template"
+    ],
+    [
+      /figure design|design (a )?figure|draw\.io|diagram reconstruction|图表设计|绘制图表|设计图表|画图/,
+      "figure-designer"
+    ],
+    [
+      /vibe (research|coding|writing)|ai[- ]assisted research workflow/,
+      "vibe-research-workflow"
+    ],
     [/find (relevant )?citations|cite this|citation for/, "literature-review"]
   ]
 
@@ -96,5 +150,5 @@ export function inferSkillIdFromText(text: string): string {
 }
 
 export function skillIdForCanvasMode(mode: string): string {
-  return STAGE_TO_SKILL[mode] || ""
+  return procedureIdsForMode(mode)[0] || ""
 }

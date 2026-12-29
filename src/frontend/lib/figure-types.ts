@@ -1,20 +1,16 @@
-/** Runtime Figures types — aligned with docs/distill/schemas/handoff.ts */
+import type { ExperimentRecord } from "@/lib/experiment-types"
+import type {
+  FigureSpec as FigureContract,
+  GateResult,
+  Locale
+} from "@/lib/research-contracts"
+import { matchesExperimentTable, normalizeChartSpec } from "@/lib/figure-table"
 
-export type FigureLocale = "en" | "zh"
+export type { GateResult, GateSeverity } from "@/lib/research-contracts"
+export { normalizeChartSpec, parseTablePreview } from "@/lib/figure-table"
 
-export type GateSeverity = "BLOCK" | "WARN" | "INFO" | "CLEAR"
-
-export type GateResult = {
-  id: string
-  severity: GateSeverity
-  message: string
-  fixHint?: string
-}
-
-export type FigureType =
-  | "motivated_example"
-  | "solution_overview"
-  | "experimental_results"
+export type FigureLocale = Locale
+export type FigureType = FigureContract["type"]
 
 export const FIGURE_TYPES: FigureType[] = [
   "motivated_example",
@@ -36,13 +32,7 @@ export const FIGURE_QC_KEYS = [
 
 export type FigureQcKey = (typeof FIGURE_QC_KEYS)[number]
 
-/** What the module should produce for the user */
-export type FigureDeliverable =
-  | "design"
-  | "render"
-  | "code"
-  | "prompt"
-  | "ai_image"
+export type FigureDeliverable = NonNullable<FigureContract["deliverable"]>
 
 export const FIGURE_DELIVERABLES: FigureDeliverable[] = [
   "design",
@@ -52,53 +42,18 @@ export const FIGURE_DELIVERABLES: FigureDeliverable[] = [
   "ai_image"
 ]
 
-export type FigureChartKind = "bar" | "line" | "area" | "scatter"
+export type FigureChartSpec = NonNullable<FigureContract["chartSpec"]>
+export type FigureChartKind = FigureChartSpec["chartType"]
+export type FigureChartSeries = FigureChartSpec["series"][number]
 
-export type FigureChartSeries = {
-  key: string
-  label?: string
-  color?: string
-}
-
-/** Client-renderable chart from user-provided numbers only */
-export type FigureChartSpec = {
-  chartType: FigureChartKind
-  title?: string
-  xKey: string
-  xLabel?: string
-  yLabel?: string
-  series: FigureChartSeries[]
-  rows: Record<string, string | number>[]
-}
-
-export type FigureSpec = {
-  version: 1
+export type FigureSpec = Omit<FigureContract, "id" | "qc"> & {
   id: string
-  type: FigureType
-  claim: string
-  layoutNotes: string
-  paradigm?: string
-  tool?: string
-  captionDraft?: string
-  panelPlan?: string
-  paletteNotes?: string
-  /** Preferred output: design notes / live chart / code / gen prompt */
-  deliverable?: FigureDeliverable
-  /** Raw table / CSV / JSON the user supplied for render */
-  dataPayload?: string
-  chartSpec?: FigureChartSpec | null
-  /** Matplotlib / seaborn / plotly / draw.io XML snippet */
-  codeArtifact?: string
-  codeLanguage?: string
-  /** Image-gen or reconstruction prompt */
-  promptArtifact?: string
-  /** AI-rendered image: http(s) URL, or IndexedDB ref `idb:figure-img:…` (not raw data URLs in archives) */
-  imageUrl?: string
-  imageMime?: string
   qc: Record<FigureQcKey, boolean>
-  locale: FigureLocale
-  gates: GateResult[]
-  createdAt: string
+}
+
+export type FigureGateContext = {
+  hasExperimentResults?: boolean
+  experimentRecord?: ExperimentRecord | null
 }
 
 export type FigureSession = {
@@ -120,9 +75,7 @@ export function emptyQc(): Record<FigureQcKey, boolean> {
   }
 }
 
-export function normalizeQc(
-  raw: unknown
-): Record<FigureQcKey, boolean> {
+export function normalizeQc(raw: unknown): Record<FigureQcKey, boolean> {
   const base = emptyQc()
   if (!raw || typeof raw !== "object") return base
   const obj = raw as Record<string, unknown>
@@ -142,7 +95,7 @@ export function normalizeQc(
   }
   for (const [k, v] of Object.entries(obj)) {
     const mapped = aliases[k]
-    if (mapped && typeof v === "boolean") base[mapped] = v
+    if (Object.hasOwn(aliases, k) && typeof v === "boolean") base[mapped] = v
   }
   return base
 }
@@ -166,43 +119,93 @@ export function newFigureId(): string {
 export function emptyFigureSpec(
   locale: FigureLocale = "en",
   partial?: Partial<FigureSpec>,
-  opts?: { hasExperimentResults?: boolean }
+  opts?: FigureGateContext
 ): FigureSpec {
-  const claim = partial?.claim ?? ""
-  const type = partial?.type || "motivated_example"
-  const qc = partial?.qc ? normalizeQc(partial.qc) : emptyQc()
+  const clean = (value: unknown) =>
+    typeof value === "string" ? value : undefined
+  const payload = clean(partial?.dataPayload)
+  const trusted = partial?.qcSource === "author"
+  // v1 used to merge recommendations with user checks. Keep ambiguous ticks
+  // visible as suggestions, never as an author certification.
+  const suggestions =
+    partial?.qcSuggestions ?? (!trusted ? partial?.qc : undefined)
+  const chartSpec = partial?.chartSpec
+    ? normalizeChartSpec(partial.chartSpec, payload)
+    : null
   const base: Omit<FigureSpec, "gates"> = {
     version: 1,
-    id: partial?.id || newFigureId(),
-    type,
-    claim,
-    layoutNotes: partial?.layoutNotes ?? "",
-    paradigm: partial?.paradigm,
-    tool: partial?.tool,
-    captionDraft: partial?.captionDraft,
-    panelPlan: partial?.panelPlan,
-    paletteNotes: partial?.paletteNotes,
-    deliverable: partial?.deliverable || "design",
-    dataPayload: partial?.dataPayload,
-    chartSpec: partial?.chartSpec ?? null,
-    codeArtifact: partial?.codeArtifact,
-    codeLanguage: partial?.codeLanguage,
-    promptArtifact: partial?.promptArtifact,
-    imageUrl: partial?.imageUrl,
-    imageMime: partial?.imageMime,
-    qc,
-    locale: partial?.locale || locale,
-    createdAt: partial?.createdAt || new Date().toISOString()
+    id: clean(partial?.id) || newFigureId(),
+    type: FIGURE_TYPES.find(t => t === partial?.type) ?? "motivated_example",
+    claim: clean(partial?.claim) ?? "",
+    layoutNotes: clean(partial?.layoutNotes) ?? "",
+    paradigm: clean(partial?.paradigm),
+    tool: clean(partial?.tool),
+    captionDraft: clean(partial?.captionDraft),
+    panelPlan: clean(partial?.panelPlan),
+    paletteNotes: clean(partial?.paletteNotes),
+    deliverable:
+      FIGURE_DELIVERABLES.find(d => d === partial?.deliverable) ??
+      (partial?.chartSpec ? "render" : "design"),
+    dataPayload: payload,
+    experimentTable: partial?.experimentTable,
+    chartSpec,
+    unverifiedChart:
+      partial?.unverifiedChart ??
+      (!chartSpec && partial?.chartSpec ? partial.chartSpec : undefined),
+    codeArtifact: clean(partial?.codeArtifact),
+    codeLanguage: clean(partial?.codeLanguage),
+    promptArtifact: clean(partial?.promptArtifact),
+    imageUrl: clean(partial?.imageUrl),
+    imageMime: clean(partial?.imageMime),
+    auditNotes: clean(partial?.auditNotes),
+    qcSuggestions: suggestions ? normalizeQc(suggestions) : undefined,
+    qc: trusted ? normalizeQc(partial?.qc) : emptyQc(),
+    qcSource: trusted ? "author" : undefined,
+    locale: locale === "zh" ? "zh" : "en",
+    createdAt: clean(partial?.createdAt) || new Date().toISOString()
   }
-  return {
-    ...base,
-    gates: buildFigureGates(base, opts)
+  return { ...base, gates: buildFigureGates(base, opts) }
+}
+
+/** Every content edit invalidates the previous inspection. A newly pasted
+ * table is independent of the experiment until the user imports it again. */
+export function editFigure(
+  current: FigureSpec,
+  patch: Partial<FigureSpec>,
+  context?: FigureGateContext
+): FigureSpec {
+  if (patch.qc) {
+    return emptyFigureSpec(
+      current.locale,
+      { ...current, qc: patch.qc, qcSource: "author" },
+      context
+    )
   }
+  const next = { ...current, ...patch }
+  if (
+    patch.dataPayload !== undefined &&
+    patch.dataPayload !== current.dataPayload
+  ) {
+    next.chartSpec = null
+    next.codeArtifact = undefined
+    next.experimentTable = patch.experimentTable
+  }
+  return emptyFigureSpec(
+    current.locale,
+    {
+      ...next,
+      qc: emptyQc(),
+      qcSource: "author",
+      qcSuggestions: undefined,
+      auditNotes: undefined
+    },
+    context
+  )
 }
 
 export function buildFigureGates(
   spec: Omit<FigureSpec, "gates"> & { gates?: GateResult[] },
-  opts?: { hasExperimentResults?: boolean }
+  opts?: FigureGateContext
 ): GateResult[] {
   const gates: GateResult[] = []
   const zh = spec.locale === "zh"
@@ -221,85 +224,85 @@ export function buildFigureGates(
     })
   }
 
-  if (
-    spec.deliverable === "ai_image" &&
-    !(spec.imageUrl || "").trim()
-  ) {
+  const stale =
+    spec.experimentTable &&
+    !matchesExperimentTable(
+      spec.experimentTable,
+      spec.dataPayload,
+      opts?.experimentRecord
+    )
+  if (stale) {
     gates.push({
-      id: "ai-image-pending",
-      severity: "INFO",
+      id: "stale-experiment-table",
+      severity: "BLOCK",
       message: zh
-        ? "AI 生图需配置专用生图 API（与对话模型分离）"
-        : "AI image render needs a dedicated image API (separate from chat)",
-      fixHint: zh
-        ? "在下方填写生图 Base URL / API Key / 模型后再生成"
-        : "Fill image Base URL / API Key / model below, then generate"
+        ? "原实验或结果表已变更，请重新导入。"
+        : "The linked experiment or table changed. Import it again."
     })
   }
 
-  if (
-    spec.deliverable === "render" &&
-    !(spec.dataPayload || "").trim() &&
-    !(spec.chartSpec?.rows?.length)
-  ) {
+  if (spec.deliverable === "ai_image" && !spec.imageUrl?.trim()) {
     gates.push({
-      id: "render-need-data",
+      id: "ai-image-pending",
       severity: "WARN",
       message: zh
-        ? "「渲染出图」需要粘贴表格数据（CSV / JSON）"
-        : "Render mode needs pasted table data (CSV / JSON)",
-      fixHint: zh
-        ? "粘贴结果表后再生成，或改选代码/提示词产出"
-        : "Paste a results table, or switch to code/prompt deliverable"
+        ? "请配置专用生图 API 并生成图片。"
+        : "Configure the image API and generate the image."
+    })
+  }
+
+  const chart =
+    spec.chartSpec && normalizeChartSpec(spec.chartSpec, spec.dataPayload)
+  if (spec.deliverable === "render" && !chart) {
+    gates.push({
+      id: "render-need-data",
+      severity: "BLOCK",
+      message: zh
+        ? "尚无与原表对应的图。请检查 CSV、TSV 或 JSON 数据后重新生成。"
+        : "No chart is linked to this table. Check the CSV, TSV or JSON and regenerate."
     })
   }
 
   if (
     spec.type === "experimental_results" &&
     !opts?.hasExperimentResults &&
-    /accuracy|F1|AUC|%\s*(gain|improve)|提升了|准确率/i.test(
-      `${spec.claim} ${spec.layoutNotes} ${spec.captionDraft || ""}`
-    )
+    !chart
   ) {
     gates.push({
       id: "g2-invented-numbers",
       severity: "WARN",
       message: zh
-        ? "结果图叙述含数字/指标，但尚无实验 provenance"
-        : "Results figure mentions metrics without experiment provenance",
-      fixHint: zh
-        ? "先在实验模块粘贴结果，或从图注中去掉未证实数字"
-        : "Attach results in Experiment, or remove unverified numbers from the caption"
+        ? "尚无可核对的实验结果。请附上实测结果或使用原始表格绘图。"
+        : "Attach measured results or render from a source table before reporting findings."
     })
   }
 
-  const passed = qcPassedCount(spec.qc)
+  if (spec.type === "experimental_results" && spec.deliverable === "ai_image") {
+    gates.push({
+      id: "illustration-only",
+      severity: "WARN",
+      message: zh
+        ? "生成图片仅作示意，请使用原表绘制实测数据。"
+        : "Use generated images for illustration only. Plot measurements from the source table."
+    })
+  }
+
+  const passed = spec.qcSource === "author" ? qcPassedCount(spec.qc) : 0
   if (claim && passed < FIGURE_QC_KEYS.length) {
     gates.push({
       id: "qc-incomplete",
-      severity: passed === 0 ? "INFO" : "WARN",
+      severity: "WARN",
       message: zh
-        ? `图 QC 未齐（${passed}/${FIGURE_QC_KEYS.length}）— 不可标 camera-ready`
-        : `Figure QC incomplete (${passed}/${FIGURE_QC_KEYS.length}) — not camera-ready`,
-      fixHint: zh
-        ? "逐项勾选 QC；全部通过后才可定稿图"
-        : "Tick each QC item; all must pass for camera-ready"
+        ? `作者已核对 ${passed} / ${FIGURE_QC_KEYS.length} 项，请逐项确认后再定稿。`
+        : `Author checks complete for ${passed} of ${FIGURE_QC_KEYS.length} items. Review each item before submission.`
     })
   }
 
-  if (claim && qcComplete(spec.qc)) {
+  if (!gates.length) {
     gates.push({
       id: "qc-clear",
       severity: "CLEAR",
-      message: zh ? "图 QC 全部通过" : "Figure QC complete"
-    })
-  }
-
-  if (gates.length === 0) {
-    gates.push({
-      id: "clear",
-      severity: "CLEAR",
-      message: zh ? "门禁通过" : "Gates clear"
+      message: zh ? "图表质检全部通过" : "Figure QC complete"
     })
   }
 
@@ -358,7 +361,10 @@ export function figureToMarkdown(spec: FigureSpec): string {
       ""
     )
   }
-  if (spec.chartSpec?.rows?.length) {
+  if (
+    spec.chartSpec?.rows?.length &&
+    !spec.gates.some(g => g.id === "stale-experiment-table")
+  ) {
     lines.push(
       "## Chart spec",
       "",
@@ -368,9 +374,18 @@ export function figureToMarkdown(spec: FigureSpec): string {
       ""
     )
   }
+  if (spec.auditNotes) lines.push("## Audit notes", "", spec.auditNotes, "")
+  if (spec.experimentTable) {
+    lines.push(
+      `Experiment ${spec.experimentTable.createdAt} · table:${spec.experimentTable.index}`,
+      ""
+    )
+  }
   lines.push("## QC", "")
   for (const key of FIGURE_QC_KEYS) {
-    lines.push(`- [${spec.qc[key] ? "x" : " "}] ${key}`)
+    lines.push(
+      `- [${spec.qcSource === "author" && spec.qc[key] ? "x" : " "}] ${key}`
+    )
   }
   lines.push("", "## Gates", "")
   for (const g of spec.gates) {
@@ -399,19 +414,19 @@ export function figuresSessionToMarkdown(session: FigureSession): string {
 export function isFigureSession(value: unknown): value is FigureSession {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      (value as FigureSession).version === 1 &&
-      Array.isArray((value as FigureSession).figures)
+    typeof value === "object" &&
+    (value as FigureSession).version === 1 &&
+    Array.isArray((value as FigureSession).figures)
   )
 }
 
 export function isFigureSpec(value: unknown): value is FigureSpec {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      (value as FigureSpec).version === 1 &&
-      typeof (value as FigureSpec).claim === "string" &&
-      typeof (value as FigureSpec).type === "string"
+    typeof value === "object" &&
+    (value as FigureSpec).version === 1 &&
+    typeof (value as FigureSpec).claim === "string" &&
+    typeof (value as FigureSpec).type === "string"
   )
 }
 
@@ -458,108 +473,4 @@ export function upsertFigure(
       ? session.figures.map((f, i) => (i === idx ? spec : f))
       : [spec, ...session.figures]
   return { version: 1, figures, activeId: spec.id }
-}
-
-export function normalizeChartSpec(raw: unknown): FigureChartSpec | null {
-  if (!raw || typeof raw !== "object") return null
-  const o = raw as Record<string, unknown>
-  const chartType = String(o.chartType || o.type || "bar")
-  const kind: FigureChartKind =
-    chartType === "line" ||
-    chartType === "area" ||
-    chartType === "scatter" ||
-    chartType === "bar"
-      ? chartType
-      : "bar"
-  const xKey = String(o.xKey || o.x || "x").trim() || "x"
-  const seriesRaw = Array.isArray(o.series) ? o.series : []
-  const series: FigureChartSeries[] = seriesRaw
-    .map((s, i) => {
-      if (typeof s === "string") return { key: s, label: s }
-      if (s && typeof s === "object") {
-        const row = s as Record<string, unknown>
-        const key = String(row.key || row.name || `y${i + 1}`)
-        return {
-          key,
-          label: String(row.label || key),
-          color: row.color ? String(row.color) : undefined
-        }
-      }
-      return null
-    })
-    .filter(Boolean) as FigureChartSeries[]
-  const rowsRaw = Array.isArray(o.rows)
-    ? o.rows
-    : Array.isArray(o.data)
-      ? o.data
-      : []
-  const rows = rowsRaw
-    .filter(r => r && typeof r === "object")
-    .map(r => {
-      const out: Record<string, string | number> = {}
-      for (const [k, v] of Object.entries(r as Record<string, unknown>)) {
-        if (typeof v === "number" && Number.isFinite(v)) out[k] = v
-        else if (typeof v === "string") {
-          const n = Number(v)
-          out[k] = v.trim() !== "" && Number.isFinite(n) && /^-?\d/.test(v)
-            ? n
-            : v
-        }
-      }
-      return out
-    })
-    .filter(r => Object.keys(r).length > 0)
-  if (!rows.length || !series.length) return null
-  return {
-    chartType: kind,
-    title: o.title ? String(o.title) : undefined,
-    xKey,
-    xLabel: o.xLabel ? String(o.xLabel) : undefined,
-    yLabel: o.yLabel ? String(o.yLabel) : undefined,
-    series,
-    rows: rows.slice(0, 200)
-  }
-}
-
-/** Best-effort CSV → rows for seeding chart / prompt context */
-export function parseTablePreview(
-  raw: string,
-  maxRows = 40
-): Record<string, string>[] {
-  const text = String(raw || "").trim()
-  if (!text) return []
-  try {
-    const parsed = JSON.parse(text)
-    if (Array.isArray(parsed)) {
-      return parsed
-        .filter(r => r && typeof r === "object")
-        .slice(0, maxRows)
-        .map(r => {
-          const out: Record<string, string> = {}
-          for (const [k, v] of Object.entries(r as Record<string, unknown>)) {
-            out[k] = String(v ?? "")
-          }
-          return out
-        })
-    }
-  } catch {
-    /* CSV path */
-  }
-  const lines = text.split(/\r?\n/).filter(l => l.trim())
-  if (lines.length < 2) return []
-  const split = (line: string) => {
-    if (line.includes("\t")) return line.split("\t")
-    return line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(c =>
-      c.replace(/^"|"$/g, "").trim()
-    )
-  }
-  const headers = split(lines[0]).map((h, i) => h || `col${i + 1}`)
-  return lines.slice(1, maxRows + 1).map(line => {
-    const cells = split(line)
-    const row: Record<string, string> = {}
-    headers.forEach((h, i) => {
-      row[h] = cells[i] ?? ""
-    })
-    return row
-  })
 }

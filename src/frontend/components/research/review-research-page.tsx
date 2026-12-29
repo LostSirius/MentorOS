@@ -2,28 +2,29 @@
 
 import { ChatbotUIContext } from "@/context/context"
 import { CopilotContext } from "@/context/copilot-context"
+import { useResearchInput } from "@/context/use-research-input"
 import { resolveModelProvider } from "@/lib/copilot-generator"
 import { emitPetEvent } from "@/lib/desktop-pet/events"
+import { hasAttachedResults } from "@/lib/experiment-types"
+import { experimentForHandoff } from "@/lib/research-handoff"
+import { REVIEW_TEXT_LIMIT } from "@/lib/review-evidence"
 import {
   CHECKLIST_SEVERITIES,
-  buildReviewGates,
-  computeReadiness,
   emptyReviewSession,
   filterChecklist,
+  isReviewReport,
   pushReviewReport,
+  refreshReview,
+  reviewForManuscript,
   reviewToMarkdown,
   type ChecklistSeverity,
-  type ReviewReport,
   type ResponseOutlineItem
 } from "@/lib/review-types"
-import {
-  exportTextArtifact,
-  stampFilename
-} from "@/lib/research-export"
+import { exportTextArtifact, stampFilename } from "@/lib/research-export"
 import { moduleAccent } from "@/lib/research-module-accents"
 import {
   RESEARCH_DOC_ACCEPT,
-  readResearchFileAsText
+  readResearchDocument
 } from "@/lib/research-uploads"
 import {
   IconClipboardCheck,
@@ -31,13 +32,10 @@ import {
   IconLoader2,
   IconSparkles
 } from "@tabler/icons-react"
-import { FC, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { FC, useContext, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import {
-  ModuleExportActions,
-  ModulePageHeader
-} from "./module-export-actions"
+import { ModuleExportActions, ModulePageHeader } from "./module-export-actions"
 import { ModulePageShell } from "./module-page-shell"
 import { ReviewScoreCanvas } from "./review-score-canvas"
 
@@ -74,10 +72,10 @@ export const ReviewResearchPage: FC = () => {
   const accent = moduleAccent("review")
 
   const {
+    researchSignal,
     ideaCard,
     experimentRecord,
     writingSession,
-    figureSession,
     reviewSession,
     setReviewSession,
     reviewLoading,
@@ -94,13 +92,32 @@ export const ReviewResearchPage: FC = () => {
     availableOpenRouterModels
   } = useContext(ChatbotUIContext)
 
-  const report = reviewSession?.current || null
-
-  const [manuscript, setManuscript] = useState(
-    () => writingSession?.current?.content || ""
+  const [manualText, setManuscript] = useResearchInput("reviewManuscript", "")
+  const [userNotes, setUserNotes] = useResearchInput("reviewNotes", "")
+  const [manual, setManual] = useResearchInput("reviewManual", false)
+  const [truncated, setTruncated] = useResearchInput("reviewTruncated", false)
+  const writing = writingSession?.current
+  const manuscript = manual ? manualText : writing?.content || ""
+  const record = useMemo(
+    () => experimentForHandoff(experimentRecord, ideaCard),
+    [experimentRecord, ideaCard]
   )
-  const [userNotes, setUserNotes] = useState("")
-  const [manuscriptDirty, setManuscriptDirty] = useState(false)
+  const report = useMemo(
+    () =>
+      reviewSession?.current
+        ? reviewForManuscript(
+            reviewSession.current,
+            manuscript,
+            writing,
+            record,
+            truncated
+          )
+        : null,
+    [reviewSession, manuscript, writing, record, truncated]
+  )
+  const stale = report?.gates.some(g => g.id === "review-stale")
+  const latest = useRef({ manuscript, userNotes, writing, record, truncated })
+  latest.current = { manuscript, userNotes, writing, record, truncated }
   const [severityFilter, setSeverityFilter] = useState<
     ChecklistSeverity | "ALL"
   >("ALL")
@@ -110,17 +127,12 @@ export const ReviewResearchPage: FC = () => {
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const writingContent = writingSession?.current?.content || ""
-  useEffect(() => {
-    if (!manuscriptDirty) setManuscript(writingContent)
-  }, [writingContent, manuscriptDirty])
-
   const filteredChecklist = useMemo(
     () => (report ? filterChecklist(report.checklist, severityFilter) : []),
     [report, severityFilter]
   )
 
-  const readiness = report?.readiness || "green"
+  const readiness = report?.readiness || "red"
 
   const importWriting = () => {
     const content = writingSession?.current?.content?.trim()
@@ -128,46 +140,44 @@ export const ReviewResearchPage: FC = () => {
       toast.error(t("research.review.toastNoWriting"))
       return
     }
-    setManuscript(content)
-    setManuscriptDirty(false)
+    setManuscript("")
+    setManual(false)
+    setTruncated(false)
     toast.success(t("research.review.toastWritingImported"))
-  }
-
-  const seedManuscriptFromFile = (fileName: string, rawText: string) => {
-    const body = rawText
-      .replace(/^\[File:[^\]]*\]\n?/, "")
-      .replace(/^\[User image:[^\]]*\]\n?/, "")
-      .trim()
-    if (
-      !body ||
-      body.includes("could not extract") ||
-      body.includes("text extraction failed") ||
-      body.includes("binary format")
-    ) {
-      toast.error(t("research.review.toastUploadFail", { name: fileName }))
-      return
-    }
-    setManuscript(body)
-    setManuscriptDirty(true)
-    toast.success(t("research.review.toastUploaded", { name: fileName }))
   }
 
   const onPickManuscript = async (list: FileList | null) => {
     const file = list?.[0]
-    if (!file) return
+    if (!file || researchSignal?.aborted) return
     setUploading(true)
     try {
-      const text = await readResearchFileAsText(file)
-      seedManuscriptFromFile(file.name, text)
-    } catch {
-      toast.error(t("research.review.toastUploadFail", { name: file.name }))
+      const document = await readResearchDocument(file, researchSignal)
+      if (researchSignal?.aborted) return
+      if (latest.current.manuscript !== manuscript) {
+        toast.error(t("research.review.changedDuringReview"))
+        return
+      }
+      if (!document.text.trim()) {
+        toast.error(t("research.review.toastUploadFail", { name: file.name }))
+        return
+      }
+      setManuscript(document.text)
+      setManual(true)
+      setTruncated(document.truncated)
+      if (document.truncated)
+        toast.warning(t("research.review.truncatedUpload"))
+      else
+        toast.success(t("research.review.toastUploaded", { name: file.name }))
     } finally {
-      setUploading(false)
-      if (fileRef.current) fileRef.current.value = ""
+      if (!researchSignal?.aborted) {
+        setUploading(false)
+        if (fileRef.current) fileRef.current.value = ""
+      }
     }
   }
 
   const runReview = async () => {
+    if (reviewLoading || uploading || researchSignal?.aborted) return
     if (!chatSettings) {
       toast.error(t("research.review.toastNeedModel"))
       return
@@ -187,17 +197,40 @@ export const ReviewResearchPage: FC = () => {
         availableLocalModels,
         availableOpenRouterModels
       )
+      const draft =
+        writing?.content.trim() === manuscript.trim() ? writing : null
+      const attached = hasAttachedResults(record) ? record : null
       const res = await fetch("/api/review", {
         method: "POST",
+        signal: researchSignal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "full",
           manuscript,
+          manuscriptTruncated: truncated,
           userNotes: userNotes || undefined,
-          ideaCard: ideaCard || undefined,
-          experimentRecord: experimentRecord || undefined,
-          writingSession: writingSession || undefined,
-          figureSession: figureSession || undefined,
+          ideaCard: attached?.ideaConfirmedAt ? ideaCard : undefined,
+          experimentRecord: attached
+            ? {
+                status: attached.status,
+                createdAt: attached.createdAt,
+                ideaConfirmedAt: attached.ideaConfirmedAt,
+                runLogs: attached.runLogs,
+                resultTables: attached.resultTables
+              }
+            : undefined,
+          writingSession: draft
+            ? {
+                current: {
+                  content: draft.content,
+                  section: draft.section,
+                  sources: draft.sources,
+                  evidenceMap: draft.evidenceMap,
+                  experimentCreatedAt: draft.experimentCreatedAt,
+                  createdAt: draft.createdAt
+                }
+              }
+            : undefined,
           chatSettings,
           provider: provider.provider,
           customModelId: provider.customModelId,
@@ -205,35 +238,57 @@ export const ReviewResearchPage: FC = () => {
         })
       })
       const data = await res.json()
+      if (researchSignal?.aborted) return
       if (!res.ok)
         throw new Error(data.message || t("research.review.toastFail"))
-      const next = data.report as ReviewReport
+      if (!isReviewReport(data?.report) || !data.report.checklist.length)
+        throw new Error(t("research.review.toastFail"))
+      const current = latest.current
+      const next = reviewForManuscript(
+        data.report,
+        current.manuscript,
+        current.writing,
+        current.record,
+        current.truncated
+      )
+      if (
+        current.userNotes !== userNotes ||
+        current.truncated !== truncated ||
+        next.gates.some(g => g.id === "review-stale")
+      )
+        throw new Error(t("research.review.changedDuringReview"))
       setReviewSession(prev =>
         pushReviewReport(prev || emptyReviewSession(), next)
       )
       setTab("checklist")
+      setSeverityFilter("ALL")
       toast.success(t("research.review.toastDone"))
     } catch (e: unknown) {
+      if (researchSignal?.aborted) return
       const msg =
         e instanceof Error ? e.message : t("research.review.toastFail")
       setReviewError(msg)
       toast.error(msg)
     } finally {
-      setReviewLoading(false)
+      if (!researchSignal?.aborted) setReviewLoading(false)
     }
   }
 
-  const patchResponse = (index: number, patch: Partial<ResponseOutlineItem>) => {
-    if (!report?.responseOutline) return
+  const patchResponse = (
+    index: number,
+    patch: Partial<ResponseOutlineItem>
+  ) => {
+    if (!report?.responseOutline || stale || reviewLoading) return
     const outline = report.responseOutline.map((r, i) =>
-      i === index ? { ...r, ...patch } : r
+      i === index
+        ? {
+            ...r,
+            ...patch,
+            confirmed: patch.confirmed === true && Boolean(r.action.trim())
+          }
+        : r
     )
-    const next = {
-      ...report,
-      responseOutline: outline,
-      readiness: computeReadiness(report.checklist),
-      gates: buildReviewGates({ ...report, responseOutline: outline })
-    }
+    const next = refreshReview({ ...report, responseOutline: outline })
     setReviewSession(prev => ({
       version: 1,
       current: next,
@@ -244,7 +299,7 @@ export const ReviewResearchPage: FC = () => {
       report.responseOutline.every(r => r.confirmed)
     const nowAllConfirmed =
       outline.length > 0 && outline.every(r => r.confirmed)
-    if (!wasAllConfirmed && nowAllConfirmed) {
+    if (!wasAllConfirmed && nowAllConfirmed && next.readiness !== "red") {
       emitPetEvent({ type: "research-progress", growth: "review_done" })
     }
   }
@@ -264,10 +319,10 @@ export const ReviewResearchPage: FC = () => {
   }
 
   const exportJson = async () => {
-    if (!reviewSession?.current) return
+    if (!reviewSession?.current || !report) return
     const ok = await exportTextArtifact({
       filename: stampFilename("review", "json"),
-      content: JSON.stringify(reviewSession, null, 2),
+      content: JSON.stringify({ ...reviewSession, current: report }, null, 2),
       mime: "application/json"
     })
     toast.success(
@@ -319,7 +374,7 @@ export const ReviewResearchPage: FC = () => {
 
       <div className="mt-5 space-y-3 rounded-3xl border border-stone-200/90 bg-white/90 p-4 dark:border-white/[0.08] dark:bg-[#12151a]/90">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
             {t("research.review.manuscriptLabel")}
           </span>
           <div className="flex flex-wrap items-center gap-3">
@@ -341,6 +396,7 @@ export const ReviewResearchPage: FC = () => {
             <button
               type="button"
               onClick={importWriting}
+              disabled={uploading}
               className={`text-[11px] font-medium ${accent.link}`}
             >
               {t("research.review.importWriting")}
@@ -348,18 +404,32 @@ export const ReviewResearchPage: FC = () => {
           </div>
         </div>
         <textarea
+          aria-label={t("research.review.manuscriptLabel")}
           value={manuscript}
           onChange={e => {
-            setManuscriptDirty(true)
+            setManual(true)
             setManuscript(e.target.value)
+            if (!e.target.value.trim()) setTruncated(false)
           }}
           rows={10}
           placeholder={t("research.review.manuscriptPlaceholder")}
           className={`w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
         />
+        {truncated || manuscript.trim().length > REVIEW_TEXT_LIMIT ? (
+          <p
+            role="status"
+            className="text-xs text-amber-800 dark:text-amber-200"
+          >
+            {truncated && t("research.review.truncatedUpload")}{" "}
+            {manuscript.trim().length > REVIEW_TEXT_LIMIT &&
+              t("research.review.scopeLimit", { limit: REVIEW_TEXT_LIMIT })}
+          </p>
+        ) : null}
         <textarea
+          aria-label={t("research.review.notesPlaceholder")}
           value={userNotes}
           onChange={e => setUserNotes(e.target.value)}
+          maxLength={4000}
           rows={2}
           placeholder={t("research.review.notesPlaceholder")}
           className={`w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
@@ -367,7 +437,7 @@ export const ReviewResearchPage: FC = () => {
         <div className="flex justify-end">
           <button
             type="button"
-            disabled={reviewLoading}
+            disabled={reviewLoading || uploading}
             onClick={runReview}
             className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-50 ${accent.primary}`}
           >
@@ -390,14 +460,22 @@ export const ReviewResearchPage: FC = () => {
       ) : null}
 
       {!report && !reviewLoading ? (
-        <div className="mx-auto mt-10 max-w-lg py-10 text-center text-sm text-stone-500 dark:text-white/40">
+        <div className="mx-auto mt-10 max-w-lg py-10 text-center text-sm text-stone-600 dark:text-white/65">
           {t("research.review.emptyHint")}
         </div>
       ) : null}
 
       {report ? (
-        <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_260px]">
-          <div className="space-y-4">
+        <div className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_260px]">
+          <div className="min-w-0 space-y-4 [container-type:inline-size]">
+            {stale ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-200"
+              >
+                {t("research.review.stale")}
+              </p>
+            ) : null}
             <ReviewScoreCanvas report={report} />
 
             <div className="flex flex-wrap gap-1.5">
@@ -429,13 +507,13 @@ export const ReviewResearchPage: FC = () => {
                 <h2 className="mb-1 text-sm font-semibold text-stone-800 dark:text-white/85">
                   {t("research.review.outlineTitle")}
                 </h2>
-                <p className="mb-3 text-[11px] text-stone-400">
+                <p className="mb-3 text-[11px] text-stone-600 dark:text-white/65">
                   {t("research.review.outlineHint")}
                 </p>
                 {report.feedbackOutline ? (
                   <div className="space-y-4 text-[12px] text-stone-700 dark:text-white/70">
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.significance")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -447,7 +525,7 @@ export const ReviewResearchPage: FC = () => {
                       </ul>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.accept")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -459,7 +537,7 @@ export const ReviewResearchPage: FC = () => {
                       </ul>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.reject")}
                       </h3>
                       <ol className="list-decimal space-y-2 pl-4">
@@ -478,7 +556,7 @@ export const ReviewResearchPage: FC = () => {
                       </ol>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.suggestions")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -491,7 +569,7 @@ export const ReviewResearchPage: FC = () => {
                     </section>
                   </div>
                 ) : (
-                  <p className="text-[12px] text-stone-400">
+                  <p className="text-[12px] text-stone-600 dark:text-white/65">
                     {t("research.review.outlineEmpty")}
                   </p>
                 )}
@@ -507,7 +585,7 @@ export const ReviewResearchPage: FC = () => {
                     className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
                       severityFilter === "ALL"
                         ? "bg-stone-900 text-white dark:bg-white dark:text-stone-950"
-                        : "border border-stone-200 text-stone-500 dark:border-white/10"
+                        : "border border-stone-200 text-stone-600 dark:border-white/10 dark:text-white/65"
                     }`}
                   >
                     {t("research.review.filterAll")}
@@ -520,7 +598,7 @@ export const ReviewResearchPage: FC = () => {
                       className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
                         severityFilter === s
                           ? "bg-stone-900 text-white dark:bg-white dark:text-stone-950"
-                          : "border border-stone-200 text-stone-500 dark:border-white/10"
+                          : "border border-stone-200 text-stone-600 dark:border-white/10 dark:text-white/65"
                       }`}
                     >
                       {s}
@@ -540,18 +618,27 @@ export const ReviewResearchPage: FC = () => {
                         <span className="font-semibold">{c.severity}</span>
                         {c.dimension ? (
                           <span className="text-[10px] opacity-60">
-                            {c.dimension}
+                            {t(`research.review.dims.${c.dimension}`)}
                           </span>
                         ) : null}
                       </div>
                       <p>{c.detail}</p>
+                      {c.quote ? (
+                        <blockquote className="mt-1 break-words border-l-2 border-current pl-2 opacity-80">
+                          {t("research.review.quote")} · {c.quote}
+                        </blockquote>
+                      ) : (
+                        <p className="mt-1 font-medium">
+                          {t("research.review.unverifiedQuote")}
+                        </p>
+                      )}
                       {c.suggestion ? (
                         <p className="mt-1 opacity-80">→ {c.suggestion}</p>
                       ) : null}
                     </li>
                   ))}
                   {filteredChecklist.length === 0 ? (
-                    <p className="text-[12px] text-stone-400">
+                    <p className="text-[12px] text-stone-600 dark:text-white/65">
                       {t("research.review.checklistEmpty")}
                     </p>
                   ) : null}
@@ -569,9 +656,9 @@ export const ReviewResearchPage: FC = () => {
                     <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                       {p.name}
                     </h3>
-                    <div className="grid gap-3 text-[12px] sm:grid-cols-3">
+                    <div className="grid gap-3 text-[12px] pane-sm:grid-cols-3">
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.strengths")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -581,7 +668,7 @@ export const ReviewResearchPage: FC = () => {
                         </ul>
                       </div>
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.weaknesses")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -591,7 +678,7 @@ export const ReviewResearchPage: FC = () => {
                         </ul>
                       </div>
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.questions")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -604,7 +691,7 @@ export const ReviewResearchPage: FC = () => {
                   </div>
                 ))}
                 {report.perspectives.length === 0 ? (
-                  <p className="text-[12px] text-stone-400">
+                  <p className="text-[12px] text-stone-600 dark:text-white/65">
                     {t("research.review.perspectivesEmpty")}
                   </p>
                 ) : null}
@@ -613,17 +700,23 @@ export const ReviewResearchPage: FC = () => {
 
             {tab === "response" ? (
               <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
-                <p className="mb-3 text-[11px] text-stone-400">
+                <p className="mb-3 text-[11px] text-stone-600 dark:text-white/65">
                   {t("research.review.responseHint")}
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left text-[12px]">
                     <thead>
-                      <tr className="border-b border-stone-200 text-[10px] uppercase tracking-wide text-stone-400 dark:border-white/10">
-                        <th className="p-2">{t("research.review.colConfirm")}</th>
+                      <tr className="border-b border-stone-200 text-[10px] uppercase tracking-wide text-stone-600 dark:border-white/10 dark:text-white/65">
+                        <th className="p-2">
+                          {t("research.review.colConfirm")}
+                        </th>
                         <th className="p-2">{t("research.review.colId")}</th>
-                        <th className="p-2">{t("research.review.colStance")}</th>
-                        <th className="p-2">{t("research.review.colAction")}</th>
+                        <th className="p-2">
+                          {t("research.review.colStance")}
+                        </th>
+                        <th className="p-2">
+                          {t("research.review.colAction")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -635,6 +728,10 @@ export const ReviewResearchPage: FC = () => {
                           <td className="p-2">
                             <input
                               type="checkbox"
+                              aria-label={`${t("research.review.colConfirm")} ${r.reviewPointId}`}
+                              disabled={
+                                stale || reviewLoading || !r.action.trim()
+                              }
                               checked={Boolean(r.confirmed)}
                               onChange={e =>
                                 patchResponse(i, {
@@ -648,10 +745,13 @@ export const ReviewResearchPage: FC = () => {
                           </td>
                           <td className="p-2">
                             <select
+                              aria-label={`${t("research.review.colStance")} ${r.reviewPointId}`}
+                              disabled={stale || reviewLoading}
                               value={r.stance}
                               onChange={e =>
                                 patchResponse(i, {
-                                  stance: e.target.value as ResponseOutlineItem["stance"]
+                                  stance: e.target
+                                    .value as ResponseOutlineItem["stance"]
                                 })
                               }
                               className="rounded-lg border border-stone-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-black/20"
@@ -669,6 +769,8 @@ export const ReviewResearchPage: FC = () => {
                           </td>
                           <td className="p-2">
                             <input
+                              aria-label={`${t("research.review.colAction")} ${r.reviewPointId}`}
+                              disabled={stale || reviewLoading}
                               value={r.action}
                               onChange={e =>
                                 patchResponse(i, { action: e.target.value })
@@ -681,7 +783,7 @@ export const ReviewResearchPage: FC = () => {
                     </tbody>
                   </table>
                   {(report.responseOutline || []).length === 0 ? (
-                    <p className="mt-2 text-[12px] text-stone-400">
+                    <p className="mt-2 text-[12px] text-stone-600 dark:text-white/65">
                       {t("research.review.responseEmpty")}
                     </p>
                   ) : null}
@@ -695,6 +797,11 @@ export const ReviewResearchPage: FC = () => {
               <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.review.gatesTitle")}
               </h2>
+              {report.coverage ? (
+                <p className="mb-2 text-xs text-stone-600 dark:text-white/70">
+                  {t("research.review.scope", report.coverage)}
+                </p>
+              ) : null}
               <ul className="space-y-1.5">
                 {report.gates.map((g, i) => (
                   <li
@@ -703,11 +810,38 @@ export const ReviewResearchPage: FC = () => {
                   >
                     <span className="font-semibold">{g.severity}</span> ·{" "}
                     {g.message}
+                    {g.fixHint ? <p className="mt-1">{g.fixHint}</p> : null}
                   </li>
                 ))}
               </ul>
             </div>
-            <p className="text-[11px] leading-relaxed text-stone-400">
+            {report.sources?.length ? (
+              <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <h2 className="mb-2 text-sm font-semibold">
+                  {t("research.review.sources")}
+                </h2>
+                <ul className="space-y-2 text-xs">
+                  {report.sources.map(source => (
+                    <li key={source.id} className="break-words">
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={accent.link}
+                      >
+                        [{source.id}] {source.title}
+                      </a>
+                      <p className="mt-0.5 text-stone-600 dark:text-white/60">
+                        {[source.authors.join(", "), source.year, source.level]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            <p className="text-[11px] leading-relaxed text-stone-600 dark:text-white/65">
               {t("research.review.noAutoRewrite")}
             </p>
           </aside>

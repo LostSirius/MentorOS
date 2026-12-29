@@ -4,7 +4,13 @@
  * AI figure images use IndexedDB refs (idb:figure-img:…) — not data URLs.
  */
 
-import type { LiteratureReviewResult } from "@/context/copilot-context"
+import type { LiteratureReviewResult } from "@/lib/research-contracts"
+import {
+  hasResearchInputs,
+  researchInputsShape,
+  type ResearchInputs
+} from "@/lib/research-inputs"
+import { hasConfirmedPolish } from "@/lib/research-handoff"
 import type { ExperimentRecord } from "@/lib/experiment-types"
 import {
   collectFigureImageKeys,
@@ -65,6 +71,8 @@ export function saveArchiveAutosave(enabled: boolean): void {
 }
 
 export type ResearchSessionSnapshot = {
+  /** In-progress text and controls. Omitted in earlier v1 archives. */
+  inputs?: ResearchInputs
   literatureReview: LiteratureReviewResult | null
   ideaCandidates: IdeaCandidate[]
   ideaCard: IdeaCard | null
@@ -102,6 +110,7 @@ export class ArchiveConflict extends Error {}
 
 export function hasResearchData(snapshot: ResearchSessionSnapshot): boolean {
   return Boolean(
+    hasResearchInputs(snapshot.inputs) ||
     snapshot.overview?.notes?.trim() ||
     snapshot.literatureReview ||
     snapshot.ideaCard ||
@@ -145,6 +154,8 @@ export function listArchives(): ResearchArchive[] {
       !snap ||
       typeof snap !== "object" ||
       Array.isArray(snap) ||
+      (snap.inputs !== undefined &&
+        !researchInputsShape.safeParse(snap.inputs).success) ||
       (snap.ideaCandidates != null && !Array.isArray(snap.ideaCandidates)) ||
       (snap.figures != null && !Array.isArray(snap.figures.figures)) ||
       (snap.writing?.history != null && !Array.isArray(snap.writing.history)) ||
@@ -372,17 +383,7 @@ function defaultTitle(archives: ResearchArchive[], createdAt: string): string {
   return title
 }
 
-function writingHasPolishMode(session: WritingSession | null): boolean {
-  if (!session) return false
-  const modes = [
-    session.current?.mode,
-    ...(session.history || []).map(h => h.bundle?.mode)
-  ]
-  return modes.some(
-    m => m === "polish" || m === "revise_feedback" || m === "revise_scoped"
-  )
-}
-
+/** Archive dots locate saved artifacts. See Overview for actual readiness. */
 export function moduleProgress(snapshot: ResearchSessionSnapshot): {
   id: ResearchModuleId
   ready: boolean
@@ -407,7 +408,7 @@ export function moduleProgress(snapshot: ResearchSessionSnapshot): {
     review: Boolean(
       snapshot.review?.current || snapshot.review?.history?.length
     ),
-    polish: writingHasPolishMode(snapshot.writing)
+    polish: hasConfirmedPolish(snapshot.writing?.current)
   }
   // Match left-nav order in RESEARCH_MODULES
   return RESEARCH_MODULES.map(m => ({

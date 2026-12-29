@@ -11,9 +11,3 @@ export function ideaLanguageInstruction(locale: IdeaLocale): string {
   }
   return `Write all user-facing narrative fields in clear academic English (titles, one-liners, rationales, flaw details, capability fit, venue suggestion, revision advice, research questions, hypotheses). Never claim experimental proof the user did not provide.`
 }
-
-export function ideaModelHttpError(locale: IdeaLocale, status: number): string {
-  return locale === "zh"
-    ? `模型接口返回 HTTP ${status}`
-    : `Model API returned HTTP ${status}`
-}

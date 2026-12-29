@@ -15,7 +15,7 @@ import {
   type PetCharacterId
 } from "@/lib/desktop-pet"
 import { getPetTheme } from "@/lib/desktop-pet/themes"
-import { LLM_LIST } from "@/lib/models/llm/llm-list"
+import { workspaceModel } from "@/lib/models/workspace"
 import { cn } from "@/lib/utils"
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -122,17 +122,7 @@ export function DesktopPetLayer() {
   const providerHint = useMemo(() => {
     const modelId = chatSettings?.model
     if (!modelId) return null
-    const all: { modelId: string; provider: string }[] = [
-      ...LLM_LIST,
-      ...availableHostedModels,
-      ...availableLocalModels,
-      ...availableOpenRouterModels,
-      ...models.map(m => ({
-        modelId: m.model_id,
-        provider: "custom"
-      }))
-    ]
-    const hit = all.find(m => m.modelId === modelId)
+    const hit = workspaceModel(modelId, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
     // Include model id so gateway skins (e.g. groq + qwen/...) resolve correctly.
     return [hit?.provider, modelId].filter(Boolean).join(" ") || String(modelId)
   }, [

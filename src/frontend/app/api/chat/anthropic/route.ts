@@ -1,10 +1,12 @@
 import { getChatSettingLimits } from "@/lib/chat-setting-limits"
-import { checkApiKey, getServerProfile } from "@/lib/server/server-chat-helpers"
+import { anthropicOptions } from "@/lib/models/generation-options"
+import { chatFailure, providerKey } from "@/lib/server/model-errors"
+import { getServerProfile } from "@/lib/server/server-chat-helpers"
 import { getBase64FromDataURL, getMediaTypeFromDataURL } from "@/lib/utils"
 import { ChatSettings } from "@/types"
 import Anthropic from "@anthropic-ai/sdk"
 import { AnthropicStream, StreamingTextResponse } from "ai"
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 
 export const runtime = "nodejs"
 
@@ -18,12 +20,13 @@ export async function POST(request: NextRequest) {
   try {
     const profile = await getServerProfile()
 
-    checkApiKey(profile.anthropic_api_key, "Anthropic")
-
-    let ANTHROPIC_FORMATTED_MESSAGES: any = messages.slice(1)
-
-    ANTHROPIC_FORMATTED_MESSAGES = ANTHROPIC_FORMATTED_MESSAGES?.map(
-      (message: any) => {
+    const system = messages
+      .filter(message => message.role === "system")
+      .map(message => message.content)
+      .join("\n\n")
+    const conversation = messages
+      .filter(message => message.role !== "system")
+      .map(message => {
         const messageContent =
           typeof message?.content === "string"
             ? [message.content]
@@ -51,11 +54,10 @@ export async function POST(request: NextRequest) {
             }
           })
         }
-      }
-    )
+      })
 
     const anthropic = new Anthropic({
-      apiKey: profile.anthropic_api_key || "",
+      apiKey: providerKey(profile.anthropic_api_key),
       ...(process.env.ANTHROPIC_BASE_URL
         ? { baseURL: process.env.ANTHROPIC_BASE_URL }
         : {})
@@ -65,46 +67,21 @@ export async function POST(request: NextRequest) {
     // Fall back to ANTHROPIC_MODEL only when nothing is selected.
     const model = chatSettings.model || process.env.ANTHROPIC_MODEL || ""
 
-    const limits = getChatSettingLimits(chatSettings.model)
-
-    try {
-      const response = await anthropic.messages.create({
+    const limits = getChatSettingLimits(model)
+    const response = await anthropic.messages.create(
+      {
         model,
-        messages: ANTHROPIC_FORMATTED_MESSAGES,
-        temperature: chatSettings.temperature,
-        system: messages[0].content,
+        messages: conversation,
+        ...anthropicOptions(model, chatSettings.temperature),
+        ...(system ? { system } : {}),
         max_tokens: limits.MAX_TOKEN_OUTPUT_LENGTH,
         stream: true
-      })
+      },
+      { signal: request.signal }
+    )
 
-      try {
-        const stream = AnthropicStream(response)
-        return new StreamingTextResponse(stream)
-      } catch (error: any) {
-        console.error("Error parsing Anthropic API response:", error)
-        return new NextResponse(
-          JSON.stringify({
-            message:
-              "An error occurred while parsing the Anthropic API response"
-          }),
-          { status: 500 }
-        )
-      }
-    } catch (error: any) {
-      console.error("Error calling Anthropic API:", error)
-      return new NextResponse(
-        JSON.stringify({
-          message:
-            error?.message || "An error occurred while calling the Anthropic API"
-        }),
-        { status: 500 }
-      )
-    }
-  } catch (error: any) {
-    const errorMessage = error.message || "An unexpected error occurred"
-    const errorCode = error.status || 500
-    return new Response(JSON.stringify({ message: errorMessage }), {
-      status: errorCode
-    })
+    return new StreamingTextResponse(AnthropicStream(response))
+  } catch (error) {
+    return chatFailure(error, request)
   }
 }

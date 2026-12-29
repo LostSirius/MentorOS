@@ -7,23 +7,11 @@ export function resolveLiteratureLocale(raw?: string | null): LiteratureLocale {
   return value.startsWith("zh") ? "zh" : "en"
 }
 
-export function notInAbstract(locale: LiteratureLocale): string {
-  return locale === "zh"
-    ? "未在检索摘要中说明"
-    : "Not specified in the retrieved abstract"
-}
-
 export function literatureSurveyTitle(
   locale: LiteratureLocale,
   topic: string
 ): string {
   return locale === "zh" ? `文献综述：${topic}` : `Literature survey: ${topic}`
-}
-
-export function modelHttpError(locale: LiteratureLocale, status: number): string {
-  return locale === "zh"
-    ? `模型接口返回 HTTP ${status}`
-    : `Model API returned HTTP ${status}`
 }
 
 export function noPapersMessage(locale: LiteratureLocale): string {
@@ -36,47 +24,32 @@ export function synthesisIssueEmpty(locale: LiteratureLocale): string {
   return locale === "zh" ? "模型返回内容为空" : "Model returned empty content"
 }
 
-export function synthesisIssueBadMeta(locale: LiteratureLocale): string {
+export function synthesisIssueBadJson(locale: LiteratureLocale): string {
   return locale === "zh"
-    ? "模型返回了不属于检索证据的论文元数据，已丢弃模型元数据"
-    : "Model returned paper metadata outside retrieved evidence; discarded model metadata"
+    ? "模型返回格式无效，仅展示检索记录。"
+    : "Invalid model response. Only retrieved records are shown."
 }
 
-export function synthesisIssueBadJson(
-  locale: LiteratureLocale,
-  detail: string
-): string {
+export function synthesisIssueCallFailed(locale: LiteratureLocale): string {
   return locale === "zh"
-    ? `模型返回内容不是有效 JSON：${detail}`
-    : `Model response was not valid JSON: ${detail}`
-}
-
-export function synthesisIssueCallFailed(
-  locale: LiteratureLocale,
-  detail: string
-): string {
-  return locale === "zh"
-    ? `模型调用失败：${detail}`
-    : `Model call failed: ${detail}`
-}
-
-export function synthesisIssueUnparsed(locale: LiteratureLocale): string {
-  return locale === "zh"
-    ? "模型未返回可解析结构"
-    : "Model did not return a parseable structure"
+    ? "模型调用失败，仅展示检索记录。"
+    : "Model request failed. Only retrieved records are shown."
 }
 
 export function languageInstruction(locale: LiteratureLocale): string {
-  if (locale === "zh") {
-    return `Write the user-facing content in Simplified Chinese, while preserving professional terms, paper titles, model names, dataset names, and method names in English when appropriate. When the user topic is Chinese, still ground claims in the (mostly English) evidence abstracts and map concepts back to the Chinese domain labels above. If a dataset or result is not present in the abstract, write "未在检索摘要中说明".`
-  }
-  return `Write ALL user-facing narrative fields in clear academic English (abstract, briefs, lineage, sections, gaps, future directions, timeline contributions, poster text). Preserve paper titles, model names, datasets, and method names as in the evidence. If a dataset or result is not present in the abstract, write "Not specified in the retrieved abstract".`
+  const language =
+    locale === "zh" ? "Simplified Chinese" : "clear academic English"
+  return (
+    "Write all narrative in " +
+    language +
+    ". Preserve technical terms, method names and dataset names as in the evidence. Leave unsupported fields empty."
+  )
 }
 
 export function lineageNarrativeHint(locale: LiteratureLocale): string {
   return locale === "zh"
-    ? "200-350 Chinese characters describing how the field evolved across these papers, with citations; mention bilingual domain framing when useful"
-    : "150-250 words describing how the field evolved across these papers, with citations; mention domain framing when useful"
+    ? "Concise Chinese synthesis with citations, only if the abstracts support it"
+    : "Concise English synthesis with citations, only if the abstracts support it"
 }
 
 export function threadNameHint(locale: LiteratureLocale): string {

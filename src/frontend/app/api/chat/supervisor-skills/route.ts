@@ -1,3 +1,4 @@
+import { chatFailure } from "@/lib/server/model-errors"
 import { getServerBackendUrl } from "@/lib/skills-backend"
 import { ChatSettings } from "@/types"
 import { OpenAIStream, StreamingTextResponse } from "ai"
@@ -9,7 +10,11 @@ export const runtime: ServerRuntime = "nodejs"
 
 export async function POST(request: Request) {
   const json = await request.json()
-  const { chatSettings, messages, apiKey: userApiKey } = json as {
+  const {
+    chatSettings,
+    messages,
+    apiKey: userApiKey
+  } = json as {
     chatSettings: ChatSettings
     messages: any[]
     apiKey?: string
@@ -24,24 +29,23 @@ export async function POST(request: Request) {
       baseURL: `${backendUrl}/v1`
     })
 
-    const response = await supervisorSkills.chat.completions.create({
-      model: chatSettings.model as ChatCompletionCreateParamsBase["model"],
-      messages: messages as ChatCompletionCreateParamsBase["messages"],
-      temperature: chatSettings.temperature,
-      stream: true
-    }, {
-      headers: userApiKey ? { "X-API-Key": userApiKey } : undefined
-    })
+    const response = await supervisorSkills.chat.completions.create(
+      {
+        model: chatSettings.model as ChatCompletionCreateParamsBase["model"],
+        messages: messages as ChatCompletionCreateParamsBase["messages"],
+        temperature: chatSettings.temperature,
+        stream: true
+      },
+      {
+        signal: request.signal,
+        headers: userApiKey ? { "X-API-Key": userApiKey } : undefined
+      }
+    )
 
     const stream = OpenAIStream(response as any)
 
     return new StreamingTextResponse(stream)
-  } catch (error: any) {
-    let errorMessage = error.message || "An unexpected error occurred"
-    const errorCode = error.status || 500
-
-    return new Response(JSON.stringify({ message: errorMessage }), {
-      status: errorCode
-    })
+  } catch (error) {
+    return chatFailure(error, request)
   }
 }

@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin'
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: ['class'],
@@ -100,5 +102,15 @@ module.exports = {
       }
     }
   },
-  plugins: [require('tailwindcss-animate'), require('@tailwindcss/typography')]
+  plugins: [
+    require('tailwindcss-animate'),
+    require('@tailwindcss/typography'),
+    // The archive and chat can occupy more than half of a laptop display.
+    // Research layouts depend on the nearest pane's usable inline size.
+    plugin(({ addVariant }) => {
+      addVariant('pane-sm', '@container (min-width: 32rem)')
+      addVariant('pane-md', '@container (min-width: 40rem)')
+      addVariant('pane-lg', '@container (min-width: 44rem)')
+    })
+  ]
 }

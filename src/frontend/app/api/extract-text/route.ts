@@ -1,4 +1,5 @@
 import { createRequire } from "module"
+import { TEXT_LIMITS, textPrefix } from "@/lib/research-limits"
 import { NextRequest, NextResponse } from "next/server"
 
 export const runtime = "nodejs"
@@ -14,14 +15,22 @@ export async function POST(request: NextRequest) {
     }
 
     const name = file.name.toLowerCase()
-    const buf = Buffer.from(await file.arrayBuffer())
+    const respond = (text: string) =>
+      NextResponse.json({
+        name: file.name,
+        text: textPrefix(text, TEXT_LIMITS.document),
+        truncated: text.length > TEXT_LIMITS.document
+      })
+    const bytes = await file.arrayBuffer()
 
     if (name.endsWith(".pdf")) {
       // Use lib entry to avoid pdf-parse debug/test-file side effects under Next.
+      // This PDF.js version expects Uint8Array.slice() to copy. Node's
+      // Buffer.slice() aliases its input, corrupting some small documents.
       const pdfParse = require("pdf-parse/lib/pdf-parse.js") as (
-        data: Buffer
+        data: Uint8Array
       ) => Promise<{ text?: string }>
-      const parsed = await pdfParse(buf)
+      const parsed = await pdfParse(new Uint8Array(bytes))
       const text = (parsed.text || "").trim()
       if (!text) {
         return NextResponse.json(
@@ -32,15 +41,14 @@ export async function POST(request: NextRequest) {
           { status: 422 }
         )
       }
-      return NextResponse.json({
-        name: file.name,
-        text: text.slice(0, 40000)
-      })
+      return respond(text)
     }
 
     if (name.endsWith(".docx") || name.endsWith(".doc")) {
       const mammoth = require("mammoth") as typeof import("mammoth")
-      const result = await mammoth.extractRawText({ buffer: buf })
+      const result = await mammoth.extractRawText({
+        buffer: Buffer.from(bytes)
+      })
       const text = (result.value || "").trim()
       if (!text) {
         return NextResponse.json(
@@ -48,22 +56,17 @@ export async function POST(request: NextRequest) {
           { status: 422 }
         )
       }
-      return NextResponse.json({
-        name: file.name,
-        text: text.slice(0, 40000)
-      })
+      return respond(text)
     }
 
-    const text = buf.toString("utf8").slice(0, 40000)
-    return NextResponse.json({
-      name: file.name,
-      text
-    })
-  } catch (error: any) {
-    console.error("[extract-text]", error)
+    return respond(Buffer.from(bytes).toString("utf8"))
+  } catch {
     return NextResponse.json(
-      { message: error?.message || "extract failed" },
-      { status: 500 }
+      {
+        message:
+          "Could not read the document. Export selectable text or a valid DOCX and try again."
+      },
+      { status: 422 }
     )
   }
 }

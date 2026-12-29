@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { researchInputsShape } from "./research-inputs"
 import { convertBlobToBase64 } from "./blob-to-b64"
 import {
   deleteFigureImages,
@@ -24,17 +25,83 @@ export class OversizeBackup extends Error {}
 const format = "mentoros-research-archive"
 const text = z.string()
 const rows = z.array(z.record(z.unknown()))
-const draft = z.object({ content: text }).passthrough()
-const review = z.object({ perspectives: rows, checklist: rows }).passthrough()
+// Legacy v1 archives may omit newer lists. When present their shape must be
+// safe to iterate in the editor, including past draft and review versions.
+const strings = z.array(text)
+const sources = z.array(
+  z.object({ id: text, title: text, authors: strings, url: text })
+)
+const draft = z.object({
+  content: text,
+  gates: rows.optional(),
+  sources: sources.optional(),
+  evidenceMap: z
+    .array(
+      z.object({
+        id: text,
+        source: text,
+        level: text,
+        supports: text,
+        cannotSupport: text,
+        quote: text.optional()
+      })
+    )
+    .optional(),
+  pendingSemanticDiffs: z
+    .array(
+      z.object({
+        before: text,
+        after: text,
+        reason: text,
+        start: z.number().int().nonnegative().optional()
+      })
+    )
+    .optional(),
+  reviewResponses: rows.optional()
+})
+const review = z.object({
+  perspectives: z.array(
+    z.object({
+      strengths: strings.optional(),
+      weaknesses: strings.optional(),
+      questions: strings.optional()
+    })
+  ),
+  checklist: rows,
+  responseOutline: rows.optional(),
+  rankedWeaknesses: strings.optional(),
+  sources: sources.optional(),
+  gates: rows.optional()
+})
+const papers = z.array(
+  z.object({
+    title: text,
+    authors: strings.optional(),
+    sources: strings.optional(),
+    sameTitleIds: strings.optional(),
+    abstract: text.optional()
+  })
+)
+const findings = z.array(
+  z.object({
+    evidence: z.array(z.object({ source: text, quote: text })).optional()
+  })
+)
 
 // Check the containers consumed when opening an archive. Preserve module-specific
 // details, including citations, revisions and provenance, without transforming them.
 const snapshotShape = z
   .object({
+    inputs: researchInputsShape.optional(),
     literatureReview: z
       .object({
         topic: text,
-        papers: rows,
+        papers,
+        gates: rows.optional(),
+        researchQuestions: rows.optional(),
+        evidence: z
+          .object({ papers: papers.optional(), searches: rows.optional() })
+          .optional(),
         review: z.object({
           abstract: text,
           sections: rows,
@@ -48,6 +115,8 @@ const snapshotShape = z
       .object({
         title: text,
         researchQuestions: rows,
+        fatalFlaws: rows.optional(),
+        revisionAdvice: strings.optional(),
         hypotheses: z.array(text),
         gates: rows
       })
@@ -56,7 +125,20 @@ const snapshotShape = z
       .object({
         hypotheses: z.array(text),
         baselines: rows,
-        metrics: z.array(text),
+        metrics: strings,
+        datasets: strings.optional(),
+        ablations: strings.optional(),
+        robustnessChecks: strings.optional(),
+        expectedArtifacts: strings.optional(),
+        runLogs: strings.optional(),
+        resultTables: strings.optional(),
+        interpretation: z
+          .object({
+            hypothesisOutcomes: findings,
+            claimChecks: findings,
+            risks: strings.optional()
+          })
+          .nullish(),
         gates: rows
       })
       .nullable(),
@@ -93,7 +175,7 @@ const snapshotShape = z
         passport: rows.optional(),
         scores: rows.optional(),
         gaps: rows.optional(),
-        nextActions: rows.optional()
+        nextActions: z.array(z.union([text, z.record(z.unknown())])).optional()
       })
       .nullable()
   })
@@ -149,9 +231,11 @@ export async function exportArchiveBackup(id: string): Promise<Blob> {
   if (!archive) throw new Error("Archive no longer exists")
   // getArchive returns a fresh JSON value. Never enumerate unrelated site data.
   const snapshot = emptySnapshot()
+  // The schema also lists optional fields (e.g. unfinished drafts) missing
+  // from the initial, empty snapshot of a legacy archive.
   for (const field of Object.keys(
-    snapshot
-  ) as (keyof ResearchSessionSnapshot)[]) {
+    snapshotShape.shape
+  ) as (keyof typeof snapshotShape.shape)[]) {
     if (field in archive.snapshot)
       Object.assign(snapshot, { [field]: archive.snapshot[field] })
   }

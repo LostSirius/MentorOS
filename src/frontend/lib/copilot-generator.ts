@@ -1,6 +1,7 @@
+import { parseModelObject } from "./model-json"
 import { ChatSettings, LLM, LLMID, OpenRouterLLM } from "@/types"
 import { buildSystemPrompt, CopilotMode } from "./copilot-prompts"
-import { LLM_LIST } from "./models/llm/llm-list"
+import { workspaceModel } from "./models/workspace"
 import { Tables } from "@/supabase/types"
 import {
   composeSkillWithFormat,
@@ -50,33 +51,15 @@ export function resolveModelProvider(
   availableLocalModels: LLM[],
   availableOpenRouterModels: OpenRouterLLM[]
 ): { provider: string; customModelId?: string } {
-  const allModels: LLM[] = [
-    ...models.map(model => ({
-      modelId: model.model_id as LLMID,
-      modelName: model.name,
-      provider: "custom" as const,
-      hostedId: model.id,
-      platformLink: "",
-      imageInput: false
-    })),
-    ...LLM_LIST,
-    ...availableLocalModels,
-    ...availableOpenRouterModels
-  ]
-
-  const match = allModels.find(m => m.modelId === modelId)
-  if (!match) return { provider: "openai" }
+  const match = workspaceModel(modelId, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
+  // A model removed from a workspace must never silently change destination.
+  if (!match) return { provider: "unavailable" }
 
   if (match.provider === "custom" && match.hostedId) {
     return { provider: "custom", customModelId: match.hostedId }
   }
 
   return { provider: match.provider }
-}
-
-function extractJson(text: string): string {
-  const match = text.match(/\{[\s\S]*\}/)
-  return match ? match[0] : text
 }
 
 export async function generateCopilotContent(
@@ -140,8 +123,7 @@ export async function generateEvaluator(
   )
 
   try {
-    const jsonText = extractJson(raw)
-    const parsed = JSON.parse(jsonText) as EvaluatorResult
+    const parsed = parseModelObject(raw) as unknown as EvaluatorResult
     return {
       scores: {
         feasibility: Math.min(10, Math.max(0, parsed.scores?.feasibility ?? 5)),
@@ -189,8 +171,7 @@ export async function generateDraft(
   )
 
   try {
-    const jsonText = extractJson(raw)
-    const parsed = JSON.parse(jsonText) as DraftingResult
+    const parsed = parseModelObject(raw) as unknown as DraftingResult
     return {
       paragraphs: parsed.paragraphs || [],
       critiques: (parsed.critiques || []).map((c, i) => ({
@@ -224,8 +205,7 @@ export async function generateGraph(
   )
 
   try {
-    const jsonText = extractJson(raw)
-    const parsed = JSON.parse(jsonText) as GraphResult
+    const parsed = parseModelObject(raw) as unknown as GraphResult
     const nodes = (parsed.nodes || []).map(n => ({
       id: n.id,
       label: n.label,

@@ -1,12 +1,5 @@
-export type ResearchModuleId =
-  | "overview"
-  | "literature"
-  | "idea"
-  | "experiment"
-  | "writing"
-  | "polish"
-  | "figures"
-  | "review"
+import type { ResearchModuleId } from "@/lib/research-contracts"
+export type { ResearchModuleId } from "@/lib/research-contracts"
 
 export type ResearchModuleMeta = {
   id: ResearchModuleId
@@ -14,7 +7,7 @@ export type ResearchModuleMeta = {
   status: "ready" | "placeholder" | "coming"
 }
 
-/** Left-nav order. Overview is last to implement but shown as hub placeholder.
+/** The overview aggregates the other modules and stays first in navigation.
  *  Polish follows Review: draft → figures → peer review → revise/polish. */
 export const RESEARCH_MODULES: ResearchModuleMeta[] = [
   { id: "overview", status: "ready" },

@@ -11,12 +11,3 @@ export function experimentLanguageInstruction(locale: ExperimentLocale): string 
   }
   return `Write user-facing recipe and interpretation fields in clear academic English. Preserve method/dataset/metric names. HARD RULE: without user-provided run logs or result tables, NEVER invent numeric results or “we achieved X%”; only describe planned measurements.`
 }
-
-export function experimentModelHttpError(
-  locale: ExperimentLocale,
-  status: number
-): string {
-  return locale === "zh"
-    ? `模型接口返回 HTTP ${status}`
-    : `Model API returned HTTP ${status}`
-}

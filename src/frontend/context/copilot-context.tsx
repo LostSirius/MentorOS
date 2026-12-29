@@ -6,6 +6,15 @@ import type { FigureSession } from "@/lib/figure-types"
 import type { ReviewSession } from "@/lib/review-types"
 import type { WritingSession } from "@/lib/writing-types"
 import type { AgentStatus } from "@/lib/skills-backend"
+import type { ResearchSessionSnapshot } from "@/lib/research-archive"
+import type { ResearchInputStore } from "@/lib/research-inputs"
+import type { LiteratureReviewResult } from "@/lib/research-contracts"
+export type {
+  LiteratureCodeRepository,
+  LiteraturePaper,
+  LiteratureLineage,
+  LiteratureReviewResult
+} from "@/lib/research-contracts"
 import { Dispatch, SetStateAction, createContext } from "react"
 
 export type CanvasMode =
@@ -64,94 +73,6 @@ export interface Critique {
   type: "suggestion" | "issue" | "praise"
 }
 
-export interface LiteratureCodeRepository {
-  name: string
-  url: string
-  stars: number
-  language: string
-  description?: string
-}
-
-export interface LiteraturePaper {
-  id: string
-  title: string
-  authors: string[]
-  year: number
-  summary: string
-  /** Short card blurb for the paper list */
-  brief?: string
-  method?: string
-  datasets?: string[]
-  results?: string[]
-  url: string
-  relevance?: number
-  code: LiteratureCodeRepository | null
-  venue?: string
-  citationCount?: number
-  sources?: string[]
-}
-
-export interface LiteratureLineage {
-  narrative: string
-  threads: {
-    name: string
-    description: string
-    paperIds: string[]
-  }[]
-}
-
-export interface LiteratureReviewResult {
-  topic: string
-  papers: LiteraturePaper[]
-  review: {
-    abstract: string
-    sections: {
-      heading: string
-      content: string
-    }[]
-    gaps: string[]
-    futureDirections: string[]
-  }
-  lineage?: LiteratureLineage
-  timeline: {
-    year: number
-    method: string
-    paperId: string
-    contribution: string
-  }[]
-  references: string[]
-  poster: {
-    title: string
-    subtitle: string
-    problem: string
-    methodEvolution: string[]
-    keyFindings: string[]
-    takeaway: string
-  }
-  quality: {
-    topicRelevanceEstimate: number
-    codeCoverage: number
-    limitations: string[]
-  }
-  evidence?: {
-    retrievedAt: string
-    source: string
-    papers: unknown[]
-    stats?: {
-      selected: number
-      poolSize: number
-      requested: number
-    }
-  }
-  domains?: { id: string; labelZh: string; labelEn: string }[]
-  queryPlan?: {
-    phrases: string[]
-    primaryEn: string
-    backgroundZh?: string
-    backgroundEn?: string
-  }
-}
-
 export interface SkillInfo {
   id: string
   name: string
@@ -175,7 +96,13 @@ export interface AgentDetectResult {
   system_prompt: string
 }
 
-interface CopilotContextType {
+export interface CopilotContextType {
+  researchEpoch: number
+  researchInputs?: ResearchInputStore
+  researchSignal?: AbortSignal
+  replaceResearchSession: (snapshot: ResearchSessionSnapshot) => void
+  overviewNotes: string
+  setOverviewNotes: Dispatch<SetStateAction<string>>
   canvasMode: CanvasMode
   setCanvasMode: Dispatch<SetStateAction<CanvasMode>>
 
@@ -290,6 +217,10 @@ interface CopilotContextType {
 }
 
 export const CopilotContext = createContext<CopilotContextType>({
+  researchEpoch: 0,
+  replaceResearchSession: () => {},
+  overviewNotes: "",
+  setOverviewNotes: () => {},
   canvasMode: "idle",
   setCanvasMode: () => {},
   reasoningSteps: [],

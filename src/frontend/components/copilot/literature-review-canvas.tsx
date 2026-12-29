@@ -1,12 +1,19 @@
 "use client"
 
 import { ChatbotUIContext } from "@/context/context"
-import {
-  CopilotContext,
-  LiteraturePaper,
-  LiteratureReviewResult
-} from "@/context/copilot-context"
+import { CopilotContext, type LiteraturePaper } from "@/context/copilot-context"
 import { resolveModelProvider } from "@/lib/copilot-generator"
+import {
+  literatureLink,
+  literatureMarkdown,
+  normalizeLiteratureResult
+} from "@/lib/literature-result"
+import {
+  citedText,
+  LiteratureAnswers,
+  LiteratureChecks
+} from "@/components/research/literature-evidence"
+import { useTranslation } from "react-i18next"
 import { motion } from "framer-motion"
 import {
   IconBook,
@@ -22,86 +29,13 @@ import {
 import { FC, useContext, useMemo, useState } from "react"
 import { toast } from "sonner"
 
-function compactList(items?: string[]): string {
-  if (!items || items.length === 0) return "未在检索摘要中说明"
-  return items.filter(Boolean).join("; ") || "未在检索摘要中说明"
-}
-
-function asArray<T>(value: T[] | undefined | null): T[] {
-  return Array.isArray(value) ? value : []
-}
-
-function normalizeReviewResult(raw: Partial<LiteratureReviewResult>): LiteratureReviewResult {
-  const topic = raw.topic || "文献综述"
-  const papers = asArray(raw.papers)
-  const timeline = asArray(raw.timeline)
-  const references = asArray(raw.references)
-  const poster = raw.poster || ({} as LiteratureReviewResult["poster"])
-  const review = raw.review || ({} as LiteratureReviewResult["review"])
-  const quality = raw.quality || ({} as LiteratureReviewResult["quality"])
-
-  return {
-    topic,
-    papers,
-    review: {
-      abstract: review.abstract || "模型未返回可用的综述摘要。",
-      sections: asArray(review.sections),
-      gaps: asArray(review.gaps),
-      futureDirections: asArray(review.futureDirections)
-    },
-    timeline,
-    references,
-    poster: {
-      title: poster.title || `文献综述：${topic}`,
-      subtitle: poster.subtitle || `已检索 ${papers.length} 篇论文`,
-      problem: poster.problem || "模型未返回海报中的问题定义。",
-      methodEvolution:
-        asArray(poster.methodEvolution).length > 0
-          ? asArray(poster.methodEvolution)
-          : timeline.map(item => `${item.year}: ${item.method} [${item.paperId}]`),
-      keyFindings:
-        asArray(poster.keyFindings).length > 0
-          ? asArray(poster.keyFindings)
-          : asArray(review.gaps),
-      takeaway: poster.takeaway || "请结合引用论文核查后再得出最终结论。"
-    },
-    quality: {
-      topicRelevanceEstimate:
-        typeof quality.topicRelevanceEstimate === "number"
-          ? quality.topicRelevanceEstimate
-          : 0,
-      codeCoverage:
-        typeof quality.codeCoverage === "number" ? quality.codeCoverage : 0,
-      limitations: asArray(quality.limitations)
-    }
-  }
-}
-
-function resultToMarkdown(result: LiteratureReviewResult): string {
-  const normalized = normalizeReviewResult(result)
-  return [
-    `# ${normalized.poster.title || `文献综述：${normalized.topic}`}`,
-    "",
-    `## 摘要`,
-    normalized.review.abstract,
-    "",
-    `## 分主题综述`,
-    ...normalized.review.sections.flatMap(section => [
-      `### ${section.heading}`,
-      section.content,
-      ""
-    ]),
-    `## 算法发展时间线`,
-    ...normalized.timeline.map(
-      item => `- ${item.year}: ${item.method} (${item.paperId}) — ${item.contribution}`
-    ),
-    "",
-    `## 参考文献`,
-    ...normalized.references.map(ref => `- ${ref}`)
-  ].join("\n")
-}
-
-const PaperCard: FC<{ paper: LiteraturePaper }> = ({ paper }) => {
+const PaperCard: FC<{ paper: LiteraturePaper; zh: boolean }> = ({
+  paper,
+  zh
+}) => {
+  const missing = zh
+    ? "检索摘要中没有可用证据"
+    : "No usable evidence in the abstract"
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -114,10 +48,12 @@ const PaperCard: FC<{ paper: LiteraturePaper }> = ({ paper }) => {
             <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-400">
               {paper.id}
             </span>
-            <span className="text-[10px] text-gray-400">{paper.year}</span>
+            <span className="text-[10px] text-gray-400">
+              {paper.year} {paper.evidenceLevel}
+            </span>
           </div>
           <a
-            href={paper.url}
+            href={literatureLink(paper.url)}
             target="_blank"
             rel="noreferrer"
             className="line-clamp-2 text-sm font-medium text-gray-800 hover:text-violet-500 dark:text-white/85"
@@ -126,45 +62,61 @@ const PaperCard: FC<{ paper: LiteraturePaper }> = ({ paper }) => {
           </a>
         </div>
         <a
-          href={paper.url}
+          href={literatureLink(paper.url)}
           target="_blank"
           rel="noreferrer"
           className="shrink-0 text-gray-400 hover:text-violet-400"
-          aria-label="Open paper"
+          aria-label={zh ? "打开论文" : "Open paper"}
         >
           <IconExternalLink size={14} />
         </a>
       </div>
 
       <p className="mb-2 line-clamp-3 text-xs leading-relaxed text-gray-500 dark:text-white/45">
-        {paper.summary}
+        {citedText(paper.summary, [paper])}
       </p>
 
+      {paper.abstract && (
+        <details className="mb-2 text-xs leading-5 text-gray-500 dark:text-white/60">
+          <summary className="cursor-pointer">
+            {zh ? "检索到的原始摘要" : "Retrieved abstract"}
+          </summary>
+          <p className="whitespace-pre-wrap break-words">{paper.abstract}</p>
+        </details>
+      )}
       <div className="space-y-1 text-[11px] text-gray-500 dark:text-white/40">
         <div>
-          <span className="text-gray-400 dark:text-white/25">方法： </span>
-          {paper.method || "未在检索摘要中说明"}
+          <span className="text-gray-400 dark:text-white/25">
+            {zh ? "方法" : "Method"} ·{" "}
+          </span>
+          {paper.method || missing}
         </div>
         <div>
-          <span className="text-gray-400 dark:text-white/25">数据集： </span>
-          {compactList(paper.datasets)}
+          <span className="text-gray-400 dark:text-white/25">
+            {zh ? "数据集" : "Dataset"} ·{" "}
+          </span>
+          {paper.datasets?.join(", ") || missing}
         </div>
         <div>
-          <span className="text-gray-400 dark:text-white/25">结果： </span>
-          {compactList(paper.results)}
+          <span className="text-gray-400 dark:text-white/25">
+            {zh ? "结果" : "Results"} ·{" "}
+          </span>
+          {paper.results?.join(", ") || missing}
         </div>
       </div>
 
-      {paper.code && (
+      {paper.code && literatureLink(paper.code.url) && (
         <a
-          href={paper.code.url}
+          href={literatureLink(paper.code.url)}
           target="_blank"
           rel="noreferrer"
           className="mt-3 flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-400 hover:bg-emerald-500/15"
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <IconBrandGithub size={13} />
-            <span className="truncate">{paper.code.name}</span>
+            <span className="truncate">
+              {zh ? "候选" : "Candidate"} · {paper.code.name}
+            </span>
           </span>
           <span className="shrink-0 text-emerald-300/70">
             {paper.code.stars} stars · {paper.code.language}
@@ -176,9 +128,12 @@ const PaperCard: FC<{ paper: LiteraturePaper }> = ({ paper }) => {
 }
 
 export const LiteratureReviewCanvas: FC = () => {
+  const { t, i18n } = useTranslation()
+  const zh = (i18n.language || "en").startsWith("zh")
   const {
     currentIdea,
     literatureReview,
+    researchSignal,
     setLiteratureReview,
     literatureReviewLoading,
     setLiteratureReviewLoading,
@@ -194,14 +149,16 @@ export const LiteratureReviewCanvas: FC = () => {
     availableOpenRouterModels
   } = useContext(ChatbotUIContext)
 
-  const [topic, setTopic] = useState(currentIdea)
+  const [topic, setTopic] = useState(literatureReview?.topic || currentIdea)
 
   const metrics = useMemo(() => {
     if (!literatureReview) return null
     return {
       papers: literatureReview.papers.length,
       code: literatureReview.papers.filter(paper => paper.code).length,
-      relevance: Math.round(literatureReview.quality.topicRelevanceEstimate * 100),
+      relevance: Math.round(
+        literatureReview.quality.topicRelevanceEstimate * 100
+      ),
       coverage: Math.round(literatureReview.quality.codeCoverage * 100)
     }
   }, [literatureReview])
@@ -209,11 +166,11 @@ export const LiteratureReviewCanvas: FC = () => {
   const generateReview = async () => {
     const reviewTopic = topic.trim() || currentIdea.trim()
     if (!reviewTopic) {
-      toast.error("请先输入研究主题。")
+      toast.error(t("research.literature.toastNeedTopic"))
       return
     }
     if (!chatSettings) {
-      toast.error("请先选择一个模型。")
+      toast.error(t("research.literature.toastNeedModel"))
       return
     }
 
@@ -230,10 +187,16 @@ export const LiteratureReviewCanvas: FC = () => {
 
     try {
       const response = await fetch("/api/literature-review", {
+        signal: researchSignal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: reviewTopic,
+          locale: zh ? "zh" : "en",
+          researchQuestions:
+            reviewTopic === literatureReview?.topic
+              ? literatureReview.researchQuestions
+              : undefined,
           maxPapers: 12,
           chatSettings,
           provider,
@@ -246,14 +209,23 @@ export const LiteratureReviewCanvas: FC = () => {
         throw new Error(error?.message || `HTTP ${response.status}`)
       }
 
-      const result = normalizeReviewResult(
-        (await response.json()) as Partial<LiteratureReviewResult>
+      const result = normalizeLiteratureResult(
+        await response.json(),
+        reviewTopic
       )
+      if (researchSignal?.aborted) return
       setLiteratureReview(result)
-      toast.success("文献综述已生成。")
+      toast.info(
+        zh
+          ? "文献调研草稿已生成，请核查来源。"
+          : "Literature draft ready. Please check the sources."
+      )
     } catch (error: any) {
-      setLiteratureReviewError(error.message || "文献综述生成失败。")
-      toast.error("文献综述生成失败。")
+      if (researchSignal?.aborted) return
+      setLiteratureReviewError(
+        error.message || t("research.literature.toastFail")
+      )
+      toast.error(t("research.literature.toastFail"))
     } finally {
       setLiteratureReviewLoading(false)
     }
@@ -262,10 +234,12 @@ export const LiteratureReviewCanvas: FC = () => {
   const exportMarkdown = async () => {
     if (!literatureReview) return
     try {
-      await navigator.clipboard.writeText(resultToMarkdown(literatureReview))
-      toast.success("已复制为 Markdown。")
+      await navigator.clipboard.writeText(
+        literatureMarkdown(normalizeLiteratureResult(literatureReview), zh)
+      )
+      toast.success(zh ? "已复制为 Markdown。" : "Copied as Markdown.")
     } catch {
-      toast.error("复制失败。")
+      toast.error(zh ? "复制失败。" : "Copy failed.")
     }
   }
 
@@ -276,10 +250,12 @@ export const LiteratureReviewCanvas: FC = () => {
           <IconBook size={18} className="text-violet-400" />
           <div>
             <h2 className="text-sm font-semibold text-gray-800 dark:text-white/90">
-              文献综述 Agent
+              {t("research.literature.title")}
             </h2>
             <p className="text-[11px] text-gray-500 dark:text-white/35">
-              arXiv 检索 + GitHub 代码关联 + 带引用综述生成
+              {zh
+                ? "多库检索与带引用的综述草稿"
+                : "Multi-source search and cited survey drafts"}
             </p>
           </div>
         </div>
@@ -287,7 +263,7 @@ export const LiteratureReviewCanvas: FC = () => {
         <textarea
           value={topic}
           onChange={event => setTopic(event.target.value)}
-          placeholder="输入研究主题，例如：retrieval augmented generation evaluation"
+          placeholder={t("research.literature.topicPlaceholder")}
           className="mb-2 min-h-[74px] w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none placeholder:text-gray-400 focus:border-violet-400 dark:border-white/10 dark:bg-black/20 dark:text-white/80 dark:placeholder:text-white/25"
         />
 
@@ -304,14 +280,18 @@ export const LiteratureReviewCanvas: FC = () => {
             ) : (
               <IconWand size={14} />
             )}
-            {literatureReview ? "重新生成综述" : "生成综述"}
+            {literatureReview
+              ? zh
+                ? "重新生成综述"
+                : "Regenerate"
+              : t("research.literature.run")}
           </button>
           <button
             onClick={exportMarkdown}
             disabled={!literatureReview}
             className="rounded-lg bg-gray-200 px-3 py-2 text-xs text-gray-600 transition-colors hover:bg-gray-300 disabled:opacity-40 dark:bg-white/5 dark:text-white/50 dark:hover:bg-white/10"
           >
-            导出
+            {t("research.literature.export")}
           </button>
         </div>
       </div>
@@ -325,30 +305,47 @@ export const LiteratureReviewCanvas: FC = () => {
       {!literatureReview && !literatureReviewLoading && (
         <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 text-center text-gray-400 dark:border-white/10 dark:text-white/30">
           <IconFileText size={38} className="mb-3 opacity-40" />
-          <p className="text-sm">生成文献综述后，这里会展示论文、引用、演进时间线和海报内容。</p>
+          <p className="text-sm">
+            {zh
+              ? "这里将展示论文、引用、时间线和海报内容。"
+              : "Papers, references, timeline and poster content will appear here."}
+          </p>
           <p className="mt-1 text-xs text-gray-400/70">
-            检索失败时系统不会伪造论文。
+            {zh
+              ? "请在文献调研页面编辑和锁定研究问题。"
+              : "Edit and lock your questions on the Literature Research page."}
           </p>
         </div>
       )}
 
       {literatureReviewLoading && (
         <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-center text-gray-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/40">
-          <IconLoader2 size={34} className="mb-3 animate-spin text-violet-400" />
-          <p className="text-sm">正在检索论文并生成综述...</p>
-          <p className="mt-1 text-xs">需要访问 arXiv、GitHub 和本地/远程模型，通常耗时 20-60 秒。</p>
+          <IconLoader2
+            size={34}
+            className="mb-3 animate-spin text-violet-400"
+          />
+          <p className="text-sm">{t("research.literature.loadingTitle")}</p>
+          <p className="mt-1 text-xs">
+            {zh
+              ? "检索完成后将显示各来源记录。"
+              : "Source records will appear when the search finishes."}
+          </p>
         </div>
       )}
 
       {literatureReview && !literatureReviewLoading && (
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="mb-3 space-y-2">
+            <LiteratureChecks result={literatureReview} zh={zh} />
+            <LiteratureAnswers result={literatureReview} zh={zh} />
+          </div>
           {metrics && (
             <div className="mb-3 grid grid-cols-4 gap-2">
               {[
-                ["论文数", metrics.papers],
-                ["代码仓库", metrics.code],
-                ["相关度", `${metrics.relevance}%`],
-                ["代码覆盖", `${metrics.coverage}%`]
+                [zh ? "论文数" : "Papers", metrics.papers],
+                [zh ? "候选仓库" : "Repositories", metrics.code],
+                [zh ? "关键词匹配" : "Term match", `${metrics.relevance}%`],
+                [zh ? "代码覆盖" : "Code links", `${metrics.coverage}%`]
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -366,10 +363,13 @@ export const LiteratureReviewCanvas: FC = () => {
           <div className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/[0.03]">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
               <IconFileText size={16} className="text-violet-400" />
-              带引用综述
+              {zh ? "带引用综述" : "Cited review"}
             </div>
             <p className="mb-3 text-xs leading-relaxed text-gray-600 dark:text-white/55">
-              {literatureReview.review.abstract}
+              {citedText(
+                literatureReview.review.abstract,
+                literatureReview.papers
+              )}
             </p>
             <div className="space-y-3">
               {literatureReview.review.sections.map((section, index) => (
@@ -378,7 +378,7 @@ export const LiteratureReviewCanvas: FC = () => {
                     {section.heading}
                   </h3>
                   <p className="text-xs leading-relaxed text-gray-500 dark:text-white/45">
-                    {section.content}
+                    {citedText(section.content, literatureReview.papers)}
                   </p>
                 </div>
               ))}
@@ -387,21 +387,24 @@ export const LiteratureReviewCanvas: FC = () => {
 
           <div className="mb-3 grid gap-2 md:grid-cols-2">
             {literatureReview.papers.map((paper, index) => (
-              <PaperCard key={`${paper.id}-${index}`} paper={paper} />
+              <PaperCard key={`${paper.id}-${index}`} paper={paper} zh={zh} />
             ))}
           </div>
 
           <div className="mb-3 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/[0.03]">
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
               <IconTimeline size={16} className="text-cyan-400" />
-              算法发展演进时间线
+              {t("research.literature.tabs.timeline")}
             </div>
             <div className="space-y-2">
               {literatureReview.timeline
                 .slice()
                 .sort((a, b) => a.year - b.year)
                 .map((item, index) => (
-                  <div key={`${item.paperId}-${item.method}-${index}`} className="flex gap-3">
+                  <div
+                    key={`${item.paperId}-${item.method}-${index}`}
+                    className="flex gap-3"
+                  >
                     <div className="w-12 shrink-0 text-xs font-semibold text-cyan-400">
                       {item.year}
                     </div>
@@ -410,7 +413,7 @@ export const LiteratureReviewCanvas: FC = () => {
                         {item.method} · {item.paperId}
                       </div>
                       <p className="text-[11px] leading-relaxed text-gray-500 dark:text-white/40">
-                        {item.contribution}
+                        {citedText(item.contribution, literatureReview.papers)}
                       </p>
                     </div>
                   </div>
@@ -421,7 +424,7 @@ export const LiteratureReviewCanvas: FC = () => {
           <div className="mb-3 rounded-xl border border-violet-500/20 bg-violet-500/10 p-4">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-violet-300">
               <IconPhoto size={16} />
-              海报草稿
+              {zh ? "海报草稿" : "Poster draft"}
             </div>
             <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
               {literatureReview.poster.title}
@@ -431,13 +434,17 @@ export const LiteratureReviewCanvas: FC = () => {
             </p>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-violet-300">问题定义</div>
+                <div className="mb-1 text-[11px] font-semibold text-violet-300">
+                  {zh ? "问题定义" : "Problem"}
+                </div>
                 <p className="text-xs leading-relaxed text-gray-600 dark:text-white/50">
                   {literatureReview.poster.problem}
                 </p>
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-violet-300">核心结论</div>
+                <div className="mb-1 text-[11px] font-semibold text-violet-300">
+                  {zh ? "核心结论" : "Takeaway"}
+                </div>
                 <p className="text-xs leading-relaxed text-gray-600 dark:text-white/50">
                   {literatureReview.poster.takeaway}
                 </p>
@@ -446,17 +453,19 @@ export const LiteratureReviewCanvas: FC = () => {
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div>
                 <div className="mb-1 text-[11px] font-semibold text-violet-300">
-                  方法演进
+                  {zh ? "方法演进" : "Timeline"}
                 </div>
                 <ul className="space-y-1 text-xs text-gray-600 dark:text-white/50">
-                  {literatureReview.poster.methodEvolution.map((item, index) => (
-                    <li key={`${item}-${index}`}>- {item}</li>
-                  ))}
+                  {literatureReview.poster.methodEvolution.map(
+                    (item, index) => (
+                      <li key={`${item}-${index}`}>- {item}</li>
+                    )
+                  )}
                 </ul>
               </div>
               <div>
                 <div className="mb-1 text-[11px] font-semibold text-violet-300">
-                  关键发现
+                  {zh ? "关键发现" : "Key findings"}
                 </div>
                 <ul className="space-y-1 text-xs text-gray-600 dark:text-white/50">
                   {literatureReview.poster.keyFindings.map((item, index) => (
@@ -469,27 +478,16 @@ export const LiteratureReviewCanvas: FC = () => {
 
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/[0.03]">
             <div className="mb-2 text-sm font-semibold text-gray-800 dark:text-white/90">
-              参考文献
+              {t("research.literature.exportRefs")}
             </div>
             <ol className="space-y-1 text-[11px] leading-relaxed text-gray-500 dark:text-white/45">
               {literatureReview.references.map((ref, index) => (
-                <li key={`${ref}-${index}`}>{ref}</li>
+                <li key={`${ref}-${index}`}>
+                  {citedText(ref, literatureReview.papers)}
+                </li>
               ))}
             </ol>
           </div>
-
-          {literatureReview.quality.limitations.length > 0 && (
-            <div className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4">
-              <div className="mb-2 text-sm font-semibold text-amber-300">
-                质量与局限
-              </div>
-              <ul className="space-y-1 text-[11px] leading-relaxed text-gray-600 dark:text-white/50">
-                {literatureReview.quality.limitations.map((item, index) => (
-                  <li key={`${item}-${index}`}>- {item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       )}
     </div>

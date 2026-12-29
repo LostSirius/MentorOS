@@ -1,7 +1,11 @@
 "use client"
 
-import { WORD_LIMIT_PRESETS } from "@/lib/writing-types"
-import { FC } from "react"
+import {
+  WORD_LIMIT_PRESETS,
+  nearWordLimit,
+  normalizeWordLimit
+} from "@/lib/writing-types"
+import { type FC, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 type Props = {
@@ -25,19 +29,20 @@ export const WordLimitControls: FC<Props> = ({
   counterOnly = false
 }) => {
   const { t } = useTranslation()
+  // "Custom" remains editable even when its value equals a preset or is blank.
+  const [custom, setCustom] = useState(false)
   const unitLabel =
     proseUnit === "chars"
       ? t("research.writing.unitChars")
       : t("research.writing.unitWords")
   const over = Boolean(wordLimit && proseCount > wordLimit)
-  const near =
-    Boolean(wordLimit) &&
-    !over &&
-    proseCount >= Math.floor((wordLimit as number) * 0.9)
+  const near = nearWordLimit(proseCount, wordLimit)
   const inPresets =
     wordLimit == null ||
-    WORD_LIMIT_PRESETS.includes(wordLimit as (typeof WORD_LIMIT_PRESETS)[number])
-  const selectValue = wordLimit == null ? "0" : inPresets ? String(wordLimit) : "custom"
+    WORD_LIMIT_PRESETS.includes(
+      wordLimit as (typeof WORD_LIMIT_PRESETS)[number]
+    )
+  const selectValue = custom || !inPresets ? "custom" : String(wordLimit ?? 0)
 
   const counter = showCounter ? (
     <span
@@ -46,7 +51,7 @@ export const WordLimitControls: FC<Props> = ({
           ? "font-semibold text-rose-700 dark:text-rose-300"
           : near
             ? "font-medium text-amber-800 dark:text-amber-200"
-            : "text-stone-400 dark:text-white/40"
+            : "text-stone-600 dark:text-white/65"
       }`}
     >
       {wordLimit
@@ -72,9 +77,8 @@ export const WordLimitControls: FC<Props> = ({
           value={selectValue}
           onChange={e => {
             const v = e.target.value
-            if (v === "0") onChange(null)
-            else if (v === "custom") onChange(wordLimit || 500)
-            else onChange(Number(v))
+            setCustom(v === "custom")
+            if (v !== "custom") onChange(normalizeWordLimit(v))
           }}
           className="rounded-lg border border-stone-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-black/20"
         >
@@ -96,8 +100,8 @@ export const WordLimitControls: FC<Props> = ({
           max={200000}
           value={wordLimit ?? ""}
           onChange={e => {
-            const n = Number(e.target.value)
-            onChange(Number.isFinite(n) ? n : null)
+            setCustom(true)
+            onChange(normalizeWordLimit(e.target.value))
           }}
           className="w-24 rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs dark:border-white/10 dark:bg-black/20"
           aria-label={t("research.writing.wordLimit")}

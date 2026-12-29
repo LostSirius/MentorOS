@@ -47,6 +47,29 @@ async function check() {
     "Local intent fallback failed"
   )
   assert.equal((await detect("Hello")).systemPrompt, "")
+  const turns = [
+    { role: "user", content: "literature review" },
+    { role: "assistant", content: "Literature review fixture" },
+    { role: "user", content: "请帮我设计实验" }
+  ]
+  assert.equal(
+    (await detectAndResolveSkill(turns)).skillId,
+    "benchmark-paper-template"
+  )
+  assert.equal(
+    (await detectAndResolveSkill([...turns, { role: "user", content: "继续" }]))
+      .skillId,
+    "benchmark-paper-template"
+  )
+  for (const [text, skill] of [
+    ["按审稿意见修改", "paper-polish"],
+    ["文献检索", "literature-review"],
+    ["研究选题", "idea-evaluator"],
+    ["设计图表", "figure-designer"],
+    ["同行评审", "scientific-feedback"],
+    ["论文初稿", "paper-writer"]
+  ])
+    assert.equal((await detect(text)).skillId, skill)
   console.log(
     `PASS · ${prompts.size} procedures · chat routing · canvas · local fallback`
   )

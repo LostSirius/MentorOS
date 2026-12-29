@@ -12,16 +12,9 @@ import {
   DEFAULT_RESEARCH_MODULE,
   ResearchModuleId
 } from "@/lib/research-modules"
-import { normalizeFigureSession } from "@/lib/figure-types"
-import {
-  buildOverviewState,
-  isOverviewState
-} from "@/lib/overview-types"
-import { normalizeReviewSession } from "@/lib/review-types"
-import {
-  emptyWritingSession,
-  normalizeWritingSession
-} from "@/lib/writing-types"
+import { buildOverviewState } from "@/lib/overview-types"
+import { emptyWritingSession } from "@/lib/writing-types"
+import { useTranslation } from "react-i18next"
 import { flushWritingProseForSnapshot } from "@/lib/writing-prose-flush"
 import { cn } from "@/lib/utils"
 import {
@@ -45,65 +38,36 @@ import { ReviewResearchPage } from "./review-research-page"
 import { WritingResearchPage } from "./writing-research-page"
 
 export const ModuleWorkspace: FC = () => {
-  const [active, setActive] = useState<ResearchModuleId>(DEFAULT_RESEARCH_MODULE)
+  const [active, setActive] = useState<ResearchModuleId>(
+    DEFAULT_RESEARCH_MODULE
+  )
   const [archiveCollapsed, setArchiveCollapsed] = useState(false)
   const compact = useCompactViewport()
   const [mobileArchive, setMobileArchive] = useState(false)
   const archiveOpen = compact && mobileArchive
   const [activeArchiveId, setActiveArchiveId] = useState<string | null>(null)
-  const [sessionRevision, setSessionRevision] = useState(0)
   /** False until LS hydrate finishes — blocks autosave from wiping archives */
   const [archiveReady, setArchiveReady] = useState(false)
   /** Keep-alive visited modules (except mutual writing/polish — only one hook at a time). */
   const [mounted, setMounted] = useState<Set<ResearchModuleId>>(
     () => new Set([DEFAULT_RESEARCH_MODULE])
   )
-  const [overviewNotes, setOverviewNotes] = useState("")
-
+  const { i18n } = useTranslation()
+  const locale = i18n.language?.startsWith("zh") ? "zh" : "en"
   const {
     literatureReview,
-    setLiteratureReview,
     ideaCandidates,
-    setIdeaCandidates,
     ideaCard,
-    setIdeaCard,
     experimentRecord,
-    setExperimentRecord,
     writingSession,
-    setWritingSession,
     figureSession,
-    setFigureSession,
     reviewSession,
-    setReviewSession,
-    setLiteratureReviewError,
-    setIdeaError,
-    setExperimentError,
-    setWritingError,
-    setFiguresError,
-    setReviewError,
-    setWritingLoading,
-    setFiguresLoading,
-    setReviewLoading,
-    setLiteratureReviewLoading,
-    setIdeaLoading,
-    setExperimentLoading
+    overviewNotes,
+    setOverviewNotes,
+    researchEpoch,
+    researchInputs,
+    replaceResearchSession: applySnapshot
   } = useContext(CopilotContext)
-
-  // Drive archive autosave when any module session payload changes
-  useEffect(() => {
-    if (!archiveReady) return
-    setSessionRevision(n => n + 1)
-  }, [
-    archiveReady,
-    literatureReview,
-    ideaCandidates,
-    ideaCard,
-    experimentRecord,
-    writingSession,
-    figureSession,
-    reviewSession,
-    overviewNotes
-  ])
 
   const selectModule = useCallback((id: ResearchModuleId) => {
     setMobileArchive(false)
@@ -130,7 +94,9 @@ export const ModuleWorkspace: FC = () => {
           }
         : writingSession
 
+    const inputs = researchInputs?.snapshot()
     const overview = buildOverviewState({
+      inputs,
       literatureReview,
       ideaCard,
       ideaCandidatesCount: ideaCandidates?.length || 0,
@@ -138,9 +104,11 @@ export const ModuleWorkspace: FC = () => {
       writingSession: writingForSnap,
       figureSession,
       reviewSession,
+      locale,
       notes: overviewNotes
     })
     return {
+      ...(inputs && Object.keys(inputs).length ? { inputs } : {}),
       literatureReview,
       ideaCandidates,
       ideaCard,
@@ -158,70 +126,10 @@ export const ModuleWorkspace: FC = () => {
     writingSession,
     figureSession,
     reviewSession,
+    researchInputs,
+    locale,
     overviewNotes
   ])
-
-  const applySnapshot = useCallback(
-    (snapshot: ResearchSessionSnapshot) => {
-      setLiteratureReview(snapshot.literatureReview ?? null)
-      setIdeaCandidates(snapshot.ideaCandidates ?? [])
-      setIdeaCard(snapshot.ideaCard ?? null)
-      setExperimentRecord(snapshot.experimentRecord ?? null)
-      setWritingSession(
-        snapshot.writing
-          ? normalizeWritingSession(snapshot.writing)
-          : null
-      )
-      setFigureSession(
-        snapshot.figures
-          ? normalizeFigureSession(snapshot.figures)
-          : null
-      )
-      setReviewSession(
-        snapshot.review
-          ? normalizeReviewSession(snapshot.review)
-          : null
-      )
-      setOverviewNotes(
-        isOverviewState(snapshot.overview)
-          ? snapshot.overview.notes || ""
-          : ""
-      )
-      setLiteratureReviewError(null)
-      setIdeaError(null)
-      setExperimentError(null)
-      setWritingError(null)
-      setFiguresError(null)
-      setReviewError(null)
-      setLiteratureReviewLoading(false)
-      setIdeaLoading(false)
-      setExperimentLoading(false)
-      setWritingLoading(false)
-      setFiguresLoading(false)
-      setReviewLoading(false)
-    },
-    [
-      setLiteratureReview,
-      setIdeaCandidates,
-      setIdeaCard,
-      setExperimentRecord,
-      setWritingSession,
-      setFigureSession,
-      setReviewSession,
-      setLiteratureReviewError,
-      setIdeaError,
-      setExperimentError,
-      setWritingError,
-      setFiguresError,
-      setReviewError,
-      setLiteratureReviewLoading,
-      setIdeaLoading,
-      setExperimentLoading,
-      setWritingLoading,
-      setFiguresLoading,
-      setReviewLoading
-    ]
-  )
 
   // Restore collapse + hydrate active archive before enabling autosave
   useEffect(() => {
@@ -234,18 +142,7 @@ export const ModuleWorkspace: FC = () => {
         if (archive) {
           applySnapshot(archive.snapshot)
           setActiveArchiveId(id)
-          if (archive.activeModule) {
-            startTransition(() => {
-              setMounted(prev => {
-                const next = new Set(prev)
-                next.add(archive.activeModule!)
-                if (archive.activeModule === "writing") next.delete("polish")
-                if (archive.activeModule === "polish") next.delete("writing")
-                return next
-              })
-              setActive(archive.activeModule!)
-            })
-          }
+          if (archive.activeModule) selectModule(archive.activeModule)
         } else {
           localStorage.removeItem(ARCHIVE_ACTIVE_KEY)
           setActiveArchiveId(null)
@@ -256,10 +153,9 @@ export const ModuleWorkspace: FC = () => {
     } finally {
       setArchiveReady(true)
     }
-  }, [applySnapshot])
+  }, [applySnapshot, selectModule])
 
-  const show = (id: ResearchModuleId) =>
-    mounted.has(id) ? (active === id ? "block" : "hidden") : "hidden"
+  const show = (id: ResearchModuleId) => (active === id ? "block" : "hidden")
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
@@ -274,17 +170,25 @@ export const ModuleWorkspace: FC = () => {
         compact={compact}
         visible={!compact || archiveOpen}
         collapsed={!compact && archiveCollapsed}
-        onCollapsedChange={compact ? () => setMobileArchive(false) : setArchiveCollapsed}
+        onCollapsedChange={
+          compact ? () => setMobileArchive(false) : setArchiveCollapsed
+        }
         activeArchiveId={activeArchiveId}
+        inputStore={researchInputs}
         onActiveArchiveChange={setActiveArchiveId}
         captureSnapshot={captureSnapshot}
         applySnapshot={applySnapshot}
         activeModule={active}
-        sessionRevision={sessionRevision}
         archiveReady={archiveReady}
       />
 
-      <div className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", archiveOpen && "hidden")}>
+      <div
+        key={researchEpoch}
+        className={cn(
+          "relative min-h-0 min-w-0 flex-1 overflow-hidden",
+          archiveOpen && "hidden"
+        )}
+      >
         {mounted.has("overview") ? (
           <div className={cn("h-full", show("overview"))}>
             <OverviewResearchPage

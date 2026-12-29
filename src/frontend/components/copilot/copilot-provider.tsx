@@ -9,14 +9,9 @@ import {
   GraphNode,
   GraphEdge,
   Critique,
-  DetectedSkill,
-  LiteratureReviewResult
+  DetectedSkill
 } from "@/context/copilot-context"
-import type { IdeaCandidate, IdeaCard } from "@/lib/idea-types"
-import type { ExperimentRecord } from "@/lib/experiment-types"
-import type { FigureSession } from "@/lib/figure-types"
-import type { ReviewSession } from "@/lib/review-types"
-import type { WritingSession } from "@/lib/writing-types"
+import { useResearchSession } from "@/context/use-research-session"
 import { checkAgent, type AgentStatus } from "@/lib/skills-backend"
 import { FC, ReactNode, useEffect, useState } from "react"
 
@@ -52,35 +47,13 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
   const [draftContent, setDraftContent] = useState("")
   const [critiques, setCritiques] = useState<Critique[]>([])
   const [currentIdea, setCurrentIdea] = useState("")
-  const [brainstormAnalysis, setBrainstormAnalysis] = useState<string | null>(null)
-  const [literatureReview, setLiteratureReview] =
-    useState<LiteratureReviewResult | null>(null)
-  const [literatureReviewLoading, setLiteratureReviewLoading] = useState(false)
-  const [literatureReviewError, setLiteratureReviewError] = useState<string | null>(null)
-  const [ideaCandidates, setIdeaCandidates] = useState<IdeaCandidate[]>([])
-  const [ideaCard, setIdeaCard] = useState<IdeaCard | null>(null)
-  const [ideaLoading, setIdeaLoading] = useState(false)
-  const [ideaError, setIdeaError] = useState<string | null>(null)
-  const [experimentRecord, setExperimentRecord] =
-    useState<ExperimentRecord | null>(null)
-  const [experimentLoading, setExperimentLoading] = useState(false)
-  const [experimentError, setExperimentError] = useState<string | null>(null)
-  const [writingSession, setWritingSession] = useState<WritingSession | null>(
+  const [brainstormAnalysis, setBrainstormAnalysis] = useState<string | null>(
     null
   )
-  const [writingLoading, setWritingLoading] = useState(false)
-  const [writingError, setWritingError] = useState<string | null>(null)
-  const [figureSession, setFigureSession] = useState<FigureSession | null>(null)
-  const [figuresLoading, setFiguresLoading] = useState(false)
-  const [figuresError, setFiguresError] = useState<string | null>(null)
-  const [reviewSession, setReviewSession] = useState<ReviewSession | null>(null)
-  const [reviewLoading, setReviewLoading] = useState(false)
-  const [reviewError, setReviewError] = useState<string | null>(null)
+  const research = useResearchSession()
   const [showCanvas, setShowCanvas] = useState(true)
 
-  const [detectedSkill, setDetectedSkill] = useState<DetectedSkill | null>(
-    null
-  )
+  const [detectedSkill, setDetectedSkill] = useState<DetectedSkill | null>(null)
   const [agentSystemPrompt, setAgentSystemPrompt] = useState("")
   const [agentStatus, setAgentStatus] = useState<AgentStatus>("checking")
   const [attempt, setAttempt] = useState(0)
@@ -151,44 +124,7 @@ export const CopilotProvider: FC<CopilotProviderProps> = ({ children }) => {
         setCurrentIdea,
         brainstormAnalysis,
         setBrainstormAnalysis,
-        literatureReview,
-        setLiteratureReview,
-        literatureReviewLoading,
-        setLiteratureReviewLoading,
-        literatureReviewError,
-        setLiteratureReviewError,
-        ideaCandidates,
-        setIdeaCandidates,
-        ideaCard,
-        setIdeaCard,
-        ideaLoading,
-        setIdeaLoading,
-        ideaError,
-        setIdeaError,
-        experimentRecord,
-        setExperimentRecord,
-        experimentLoading,
-        setExperimentLoading,
-        experimentError,
-        setExperimentError,
-        writingSession,
-        setWritingSession,
-        writingLoading,
-        setWritingLoading,
-        writingError,
-        setWritingError,
-        figureSession,
-        setFigureSession,
-        figuresLoading,
-        setFiguresLoading,
-        figuresError,
-        setFiguresError,
-        reviewSession,
-        setReviewSession,
-        reviewLoading,
-        setReviewLoading,
-        reviewError,
-        setReviewError,
+        ...research,
         showCanvas,
         setShowCanvas,
         detectedSkill,

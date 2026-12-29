@@ -1,7 +1,7 @@
+import { workspaceModels } from "@/lib/models/workspace"
 import { ChatbotUIContext } from "@/context/context"
 import { getChatSettingLimits } from "@/lib/chat-setting-limits"
 import useHotkey from "@/lib/hooks/use-hotkey"
-import { LLMID, ModelProvider } from "@/types"
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react"
 import { FC, useContext, useEffect, useRef } from "react"
 import { Button } from "../ui/button"
@@ -42,19 +42,7 @@ export const ChatSettings: FC<ChatSettingsProps> = ({}) => {
 
   if (!chatSettings) return null
 
-  const allModels = [
-    ...models.map(model => ({
-      modelId: model.model_id as LLMID,
-      modelName: model.name,
-      provider: "custom" as ModelProvider,
-      hostedId: model.id,
-      platformLink: "",
-      imageInput: false
-    })),
-    ...availableHostedModels,
-    ...availableLocalModels,
-    ...availableOpenRouterModels
-  ]
+  const allModels = workspaceModels([models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
 
   const fullModel = allModels.find(llm => llm.modelId === chatSettings.model)
 

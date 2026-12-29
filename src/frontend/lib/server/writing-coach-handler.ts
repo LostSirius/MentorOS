@@ -1,33 +1,43 @@
-import { ChatSettings } from "@/types"
-import type { ExperimentRecord } from "@/lib/experiment-types"
+import { parseModelObject } from "@/lib/model-json"
+import {
+  generateResearchContent,
+  readResearchRequest,
+  researchFailure
+} from "@/lib/server/research-generation"
+import type { ChatSettings } from "@/types"
+import {
+  experimentSources,
+  hasAttachedResults,
+  resultBody,
+  type ExperimentRecord
+} from "@/lib/experiment-types"
+import {
+  normalizeCitationSources,
+  type WritingLiteratureHints
+} from "@/lib/research-citations"
+import { experimentForHandoff } from "@/lib/research-handoff"
+import { polishProposal, polishRange } from "@/lib/polish-edits"
+import { z } from "zod"
 import type { IdeaCard } from "@/lib/idea-types"
 import {
-  applyScopedRewrite,
   buildWritingGates,
-  emptyWritingBundle,
   normalizeWordLimit,
-  type EvidenceLevel,
   type EvidenceMapItem,
   type PublicationMode,
   type ReviewCommentItem,
   type ScopedReviseOptions,
-  type SemanticDiff,
   type StyleTier,
   type WritingBundle,
   type WritingMode,
   DRAFT_WRITING_MODES,
   POLISH_WRITING_MODES,
-  WRITING_MODES,
   WRITING_SECTIONS
 } from "@/lib/writing-types"
 import {
   resolveWritingLocale,
   writingLanguageInstruction,
-  writingModelHttpError,
   type WritingLocale
 } from "@/lib/server/writing-locale"
-import { loadInjectableFragment } from "@/lib/server/load-injectable"
-import { loadSkillForMode } from "@/lib/server/load-skill"
 import { NextRequest, NextResponse } from "next/server"
 
 export type WritingCoachFamily = "writing" | "polish"
@@ -41,17 +51,17 @@ interface WritingRequest {
   /** Max prose length; 0/omit = unlimited. Unit: words (EN) or chars (ZH). */
   wordLimit?: number | null
   userDraft?: string
+  /** Author-owned metadata only, never a previous proposal or session history. */
+  draftContext?: Pick<
+    WritingBundle,
+    "sources" | "evidenceMap" | "experimentCreatedAt"
+  >
   userMaterials?: string
   /** Point-by-point review comments for revise_feedback */
   reviewComments?: ReviewCommentItem[]
   /** Fine-grained revise controls for revise_scoped / polish */
   scoped?: ScopedReviseOptions
-  literatureHints?: {
-    topic?: string
-    gaps?: string[]
-    paperIds?: string[]
-    abstracts?: string[]
-  }
+  literatureHints?: WritingLiteratureHints
   ideaCard?: IdeaCard | null
   experimentRecord?: ExperimentRecord | null
   chatSettings: ChatSettings
@@ -64,184 +74,180 @@ function asArray<T>(value: T[] | undefined | null): T[] {
   return Array.isArray(value) ? value : []
 }
 
-function extractJson(text: string): string {
-  const cleaned = text
-    .replace(/<think>[\s\S]*?<\/think>/gi, "")
-    .replace(/```json\s*/gi, "")
-    .replace(/```\s*/g, "")
-    .trim()
-  const start = cleaned.indexOf("{")
-  const end = cleaned.lastIndexOf("}")
-  if (start >= 0 && end > start) return cleaned.slice(start, end + 1)
-  return cleaned
-}
-
-function hasExperimentResults(record?: ExperimentRecord | null): boolean {
-  if (!record) return false
-  const logs = asArray(record.runLogs).some(x => String(x || "").trim())
-  const tables = asArray(record.resultTables).some(x => String(x || "").trim())
-  return logs || tables
-}
-
-function normalizeMode(raw: unknown): WritingMode {
-  const v = String(raw || "outline")
-  return (WRITING_MODES as string[]).includes(v) ? (v as WritingMode) : "outline"
-}
+const inputFields = z.object({
+  mode: z
+    .string()
+    .refine(value =>
+      [...DRAFT_WRITING_MODES, ...POLISH_WRITING_MODES].some(
+        mode => mode === value
+      )
+    ),
+  section: z.string().optional(),
+  publicationMode: z.enum(["draft", "final"]).optional(),
+  styleTier: z.enum(["academic", "ml_conference", "nature_like"]).optional(),
+  forceEnglish: z.boolean().optional(),
+  userDraft: z.string().optional(),
+  draftContext: z
+    .object({
+      sources: z.array(z.unknown()).optional(),
+      evidenceMap: z
+        .array(
+          z.object({
+            id: z.string(),
+            source: z.string(),
+            supports: z.string(),
+            level: z.enum(["L0", "L1", "L2", "L3"]),
+            cannotSupport: z.string(),
+            quote: z.string().optional()
+          })
+        )
+        .optional(),
+      experimentCreatedAt: z.string().optional()
+    })
+    .optional(),
+  userMaterials: z.string().optional(),
+  wordLimit: z.number().finite().nonnegative().nullish(),
+  scoped: z
+    .object({
+      targetText: z.string().optional(),
+      targetStart: z.number().int().nonnegative().optional(),
+      instruction: z.string().optional(),
+      preserveClaims: z.boolean().optional()
+    })
+    .optional(),
+  reviewComments: z
+    .array(
+      z.object({
+        text: z.string().trim().min(1),
+        id: z
+          .string()
+          .regex(/^[\p{L}\p{N}_.-]{1,64}$/u)
+          .optional(),
+        stance: z.enum(["agree", "partial", "disagree"]).optional(),
+        action: z.string().optional()
+      })
+    )
+    .max(30)
+    .optional(),
+  literatureHints: z
+    .object({
+      topic: z.string().optional(),
+      paperIds: z.array(z.string()).optional(),
+      gaps: z.array(z.string()).optional(),
+      abstracts: z.array(z.string()).optional(),
+      acceptedAt: z.string().optional()
+    })
+    .nullish(),
+  ideaCard: z.object({ title: z.string() }).nullish(),
+  experimentRecord: z
+    .object({
+      status: z.enum([
+        "draft",
+        "recipe_locked",
+        "results_attached",
+        "interpreted"
+      ]),
+      runLogs: z.array(z.string()).optional(),
+      resultTables: z.array(z.string()).optional()
+    })
+    .nullish()
+})
 
 function normalizeSection(raw: unknown): string | undefined {
   const v = String(raw || "").trim()
   if (!v) return undefined
-  return (WRITING_SECTIONS as readonly string[]).includes(v) ? v : v.slice(0, 48)
+  return (WRITING_SECTIONS as readonly string[]).includes(v)
+    ? v
+    : v.slice(0, 48)
 }
 
-function normalizeEvidenceMap(raw: unknown): EvidenceMapItem[] {
-  return asArray(raw as EvidenceMapItem[])
-    .map((e, i) => {
-      const level = String(e?.level || "L3")
-      return {
-        id: String(e?.id || `E${i + 1}`).slice(0, 12),
-        source: String(e?.source || "").trim(),
-        level: (["L0", "L1", "L2", "L3"].includes(level)
-          ? level
-          : "L3") as EvidenceLevel,
-        supports: String(e?.supports || "").trim(),
-        cannotSupport: String(
-          (e as EvidenceMapItem)?.cannotSupport ||
-            (e as { cannot_support?: string })?.cannot_support ||
-            ""
-        ).trim()
-      }
-    })
-    .filter(e => e.source || e.supports)
-    .slice(0, 24)
-}
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 
-function normalizeDiffs(raw: unknown): SemanticDiff[] {
-  return asArray(raw as SemanticDiff[])
-    .map(d => ({
-      before: String(d?.before || "").trim(),
-      after: String(d?.after || "").trim(),
-      reason: String(d?.reason || "").trim(),
-      commentId: d?.commentId ? String(d.commentId).trim() : undefined
-    }))
-    .filter(d => d.before && d.after)
-    .slice(0, 30)
-}
-
-function normalizeReviewResponses(
+function normalizeEvidenceMap(
   raw: unknown,
-  seed?: ReviewCommentItem[]
-): ReviewCommentItem[] {
-  const fromModel = asArray(raw as ReviewCommentItem[]).map((r, i) => {
-    const stance = String(r?.stance || "")
-    const status = String(r?.status || "pending")
-    return {
-      id: String(r?.id || seed?.[i]?.id || `R${i + 1}`).slice(0, 12),
-      text: String(r?.text || seed?.[i]?.text || "").trim(),
-      stance: (["agree", "partial", "disagree"].includes(stance)
-        ? stance
-        : undefined) as ReviewCommentItem["stance"],
-      action: r?.action ? String(r.action).trim() : undefined,
-      status: (["pending", "applied", "skipped"].includes(status)
-        ? status
-        : "pending") as ReviewCommentItem["status"]
-    }
-  })
-  if (fromModel.length) return fromModel.filter(r => r.text).slice(0, 30)
-  return asArray(seed)
-    .map((r, i) => ({
-      id: String(r.id || `R${i + 1}`),
-      text: String(r.text || "").trim(),
-      stance: r.stance,
-      action: r.action,
-      status: r.status || ("pending" as const)
-    }))
-    .filter(r => r.text)
-    .slice(0, 30)
+  req: WritingRequest
+): EvidenceMapItem[] {
+  const sources = normalizeCitationSources(req.literatureHints?.sources)
+  const rows: EvidenceMapItem[] = []
+  for (const row of Array.isArray(raw) ? raw : []) {
+    const source = text(row?.source)
+    const supports = text(row?.supports)
+    const level = row?.level
+    if (!source || !supports || !["L0", "L1", "L2", "L3"].includes(level))
+      continue
+    const paperId = source.match(/^\[?(P\d+)\]?(?:\s|$)/i)?.[1].toUpperCase()
+    const paper = sources.find(
+      p => p.id === paperId && p.title && p.url && !p.conflict
+    )
+    if (paperId && !paper) continue
+    const experiment = /^(?:log|table):\d+$/i.test(source)
+    // A model cannot promote metadata to an abstract, or an abstract to full text.
+    if (!paper && !experiment && level !== "L0" && !req.userMaterials?.trim())
+      continue
+    rows.push({
+      id: text(row.id).slice(0, 12) || "E" + (rows.length + 1),
+      source: paper?.id || source,
+      level: paper ? (level === "L3" ? "L3" : paper.level) : level,
+      supports,
+      cannotSupport: text(row.cannotSupport ?? row.cannot_support),
+      quote: experiment ? text(row.quote) || undefined : undefined
+    })
+    if (rows.length === 24) break
+  }
+  return rows
 }
 
 function normalizeBundle(
   parsed: Record<string, unknown>,
   req: WritingRequest,
   locale: WritingLocale
-): WritingBundle {
-  const publicationMode: PublicationMode =
-    req.publicationMode === "final" ? "final" : "draft"
-  const styleTier = (["academic", "ml_conference", "nature_like"].includes(
-    String(req.styleTier)
-  )
-    ? req.styleTier
-    : "academic") as StyleTier
-
-  let content = String(
-    parsed.content || parsed.prose || parsed.outline || ""
-  ).trim()
-
-  // Scoped mode may return only the rewritten span
-  const scopedTarget = req.scoped?.targetText?.trim()
-  const rewrittenSpan = String(
-    parsed.rewrittenSpan || parsed.rewritten || ""
-  ).trim()
-  if (
-    req.mode === "revise_scoped" &&
-    rewrittenSpan &&
-    req.userDraft
-  ) {
-    content = applyScopedRewrite(
-      req.userDraft,
-      scopedTarget,
-      rewrittenSpan
-    )
-  }
+): WritingBundle | null {
+  const polish = POLISH_WRITING_MODES.includes(req.mode)
+  const content = polish
+    ? req.userDraft || ""
+    : text(parsed.content) ||
+      text(parsed.prose) ||
+      (req.mode === "outline" ? text(parsed.outline) : "")
+  const revision = polish
+    ? polishProposal(content, parsed, {
+        locale,
+        scoped: req.mode === "revise_scoped" ? req.scoped : undefined,
+        comments:
+          req.mode === "revise_feedback" ? req.reviewComments : undefined
+      })
+    : { pendingSemanticDiffs: [], reviewResponses: [] }
+  if (!revision) return null
 
   const base: Omit<WritingBundle, "gates"> = {
     version: 1,
-    mode: normalizeMode(req.mode),
-    section: normalizeSection(req.section || parsed.section),
+    mode: req.mode,
+    section:
+      req.mode === "intro" ? "introduction" : normalizeSection(req.section),
     content,
-    evidenceMap: normalizeEvidenceMap(parsed.evidenceMap || parsed.evidence_map),
-    pendingSemanticDiffs: normalizeDiffs(
-      parsed.pendingSemanticDiffs || parsed.semanticDiffs || parsed.diffs
+    sources: normalizeCitationSources(
+      polish && req.draftContext
+        ? req.draftContext.sources
+        : req.literatureHints?.sources
     ),
-    reviewResponses: normalizeReviewResponses(
-      parsed.reviewResponses || parsed.responses,
-      req.reviewComments
-    ),
-    publicationMode,
-    styleTier,
+    experimentCreatedAt: polish
+      ? req.draftContext?.experimentCreatedAt
+      : hasAttachedResults(req.experimentRecord)
+        ? req.experimentRecord?.createdAt
+        : undefined,
+    evidenceMap: polish
+      ? req.draftContext?.evidenceMap || []
+      : normalizeEvidenceMap(parsed.evidenceMap || parsed.evidence_map, req),
+    ...revision,
+    publicationMode: req.publicationMode ?? "draft",
+    styleTier: req.styleTier ?? "academic",
     wordLimit: normalizeWordLimit(req.wordLimit),
     locale: req.forceEnglish ? "en" : locale,
     createdAt: new Date().toISOString()
   }
-
   return {
     ...base,
-    gates: buildWritingGates(base, {
-      hasExperimentResults: hasExperimentResults(req.experimentRecord)
-    })
+    gates: buildWritingGates(base, { experimentRecord: req.experimentRecord })
   }
-}
-
-function fallbackBundle(
-  req: WritingRequest,
-  locale: WritingLocale,
-  issue?: string
-): WritingBundle {
-  const zh = locale === "zh"
-  const content = zh
-    ? `（占位大纲）\n\n1. 问题与动机\n2. 相关工作缺口\n3. 方法要点\n4. 实验计划\n5. 预期贡献\n\n${issue ? `注意：${issue}` : "模型未返回可用正文，请重试。"}`
-    : `(Placeholder outline)\n\n1. Problem & motivation\n2. Related-work gap\n3. Method sketch\n4. Experiment plan\n5. Expected contribution\n\n${issue ? `Note: ${issue}` : "Model returned no usable prose — please retry."}`
-
-  return emptyWritingBundle(req.forceEnglish ? "en" : locale, {
-    mode: normalizeMode(req.mode),
-    section: normalizeSection(req.section),
-    content,
-    publicationMode: req.publicationMode === "final" ? "final" : "draft",
-    styleTier: (req.styleTier as StyleTier) || "academic",
-    wordLimit: normalizeWordLimit(req.wordLimit),
-    evidenceMap: [],
-    pendingSemanticDiffs: []
-  })
 }
 
 function buildPrompt(
@@ -249,14 +255,11 @@ function buildPrompt(
   locale: WritingLocale,
   family: WritingCoachFamily
 ): string {
-  const mode = normalizeMode(req.mode)
-  const injectable = loadInjectableFragment(
-    family === "polish" ? "polish" : "writing"
-  )
-  const skill = loadSkillForMode(req.mode)
+  const mode = req.mode
   const pub = req.publicationMode === "final" ? "final" : "draft"
   const style = req.styleTier || "academic"
-  const hasResults = hasExperimentResults(req.experimentRecord)
+  const wordLimit = normalizeWordLimit(req.wordLimit)
+  const hasResults = hasAttachedResults(req.experimentRecord)
 
   const lit = req.literatureHints || {}
   const idea = req.ideaCard
@@ -270,7 +273,8 @@ function buildPrompt(
           paperType: idea.paperType,
           researchQuestions: idea.researchQuestions,
           hypotheses: idea.hypotheses,
-          verdict: idea.verdict
+          verdict: idea.verdict,
+          confirmedAt: idea.handoff?.confirmedAt || null
         },
         null,
         2
@@ -285,8 +289,10 @@ function buildPrompt(
           baselines: exp.baselines,
           datasets: exp.datasets,
           metrics: exp.metrics,
-          hasRunLogs: Boolean(asArray(exp.runLogs).length),
-          hasResultTables: Boolean(asArray(exp.resultTables).length),
+          observations: experimentSources(exp).map(({ source, text }) => ({
+            source,
+            text: resultBody(text)
+          })),
           interpretation: exp.interpretation || null
         },
         null,
@@ -299,40 +305,38 @@ function buildPrompt(
       "Produce a paper outline only: section titles + per-section evidence needs. Do NOT write full prose paragraphs.",
     draft_section: `Draft the single section "${req.section || "method"}" with evidence-gated citations to paper ids when available.`,
     intro:
-      "Draft an Introduction using the six-paragraph intro flowchart (context → gap → challenge → approach → results preview → contributions). Results preview must be planned language if Final=false or no experiment results.",
+      "Draft six paragraphs covering motivation, prior limitations, goal, challenges, proposed solution and bounded contributions. Omit unsupported results.",
     polish:
-      "Polish the USER DRAFT: fix grammar and AI tone. List EVERY meaning change in pendingSemanticDiffs. Do not silently change scientific claims.",
+      "Suggest corrections to grammar and tone. List every proposed edit in pendingSemanticDiffs. Preserve scientific claims.",
     nature_style:
       "Write Nature-like concise Abstract / Intro / Discussion tone for the requested section (or abstract if unspecified). Short sentences, high information density, no hype.",
     revise_feedback:
-      "Revise USER DRAFT against each REVIEW COMMENT. For every comment: choose stance agree|partial|disagree, propose an action, and produce a semantic diff (before/after) with commentId. Return full revised content. Do not invent new scientific claims.",
+      "Address each supplied review ID with a stance and a concrete action. Respect the author's stance and action when supplied. Link a proposed edit using commentId only when it addresses that comment. Leave unsupported requests for the author. Never invent new claims.",
     revise_scoped:
-      "Revise ONLY the TARGET SPAN (or whole draft if target empty) per USER INSTRUCTION. If preserveClaims=true, do not change numbers, contribution claims, or experimental assertions—only clarity/structure/grammar. Prefer returning rewrittenSpan for the target plus pendingSemanticDiffs; also return full content."
+      "Revise only the exact TARGET SPAN, or the whole draft when none is supplied. For a selection return rewrittenSpan alone plus pendingSemanticDiffs, omitting content. Without a selection return full content. Preserve surrounding text and spacing."
   }
 
   const comments = asArray(req.reviewComments)
-  const scoped = req.scoped || {}
+  const scoped = mode === "revise_scoped" ? req.scoped || {} : {}
 
-  return `${injectable}
-
-${skill ? `--- SKILL ---\n${skill.slice(0, 28000)}\n--- END SKILL ---\n` : ""}
-
-MODE: ${mode}
+  return `MODE: ${mode}
 ${modeInstructions[mode]}
 
 PUBLICATION MODE: ${pub}
 ${
   pub === "final"
-    ? "Final: only claims supported by attached experiment evidence or user materials. No planned-result masquerading as completed."
+    ? "Final: report results only from attached observations. Omit unmeasured outcomes."
     : "Draft: may discuss planned/expected measurements with explicit 'if/then' framing."
 }
 STYLE TIER: ${style}
 HAS EXPERIMENT RESULTS: ${hasResults ? "yes" : "no"}
 PRESERVE CLAIMS: ${scoped.preserveClaims ? "YES — do not alter scientific claims/numbers" : "no"}
 ${
-  normalizeWordLimit(req.wordLimit)
-    ? `LENGTH CAP: ${normalizeWordLimit(req.wordLimit)} ${
-        req.forceEnglish || locale === "en" ? "words" : "characters (non-whitespace)"
+  wordLimit
+    ? `LENGTH CAP: ${wordLimit} ${
+        req.forceEnglish || locale === "en"
+          ? "words"
+          : "characters (non-whitespace)"
       }. Stay within this cap. Prefer cutting fluff over dropping claims; if polish/revise would exceed, shorten.`
     : "LENGTH CAP: none"
 }
@@ -340,6 +344,7 @@ ${
 ${writingLanguageInstruction(locale, req.forceEnglish)}
 UI locale: ${locale}
 
+LITERATURE STATUS: ${lit.acceptedAt ? "user-reviewed synthesis" : "unconfirmed literature draft"} (acceptedAt: ${lit.acceptedAt || "absent"}). Gaps are leads, never primary evidence.
 LITERATURE TOPIC: ${lit.topic || "(none)"}
 GAPS:
 ${asArray(lit.gaps).length ? lit.gaps!.map((g, i) => `${i + 1}. ${g}`).join("\n") : "(none)"}
@@ -347,57 +352,51 @@ PAPER IDS: ${asArray(lit.paperIds).join(", ") || "(none)"}
 ABSTRACT SNIPPETS:
 ${asArray(lit.abstracts).slice(0, 8).join("\n---\n") || "(none)"}
 
-IDEA CARD:
+IDEA CARD (a proposal only, even when confirmed):
 ${ideaBlock}
 
-EXPERIMENT RECORD (summary):
+EXPERIMENT RECORD (observations are primary, interpretation is a hypothesis):
 ${expBlock}
 
 USER MATERIALS:
-${(req.userMaterials || "").slice(0, 16000) || "(none)"}
+${req.userMaterials || "(none)"}
 
-USER DRAFT (for polish / revise):
-${(req.userDraft || "").slice(0, 16000) || "(none)"}
+USER DRAFT (prior context only, never evidence for measurements):
+${req.userDraft || "(none)"}
 
 TARGET SPAN (revise_scoped; empty = whole draft):
-${(scoped.targetText || "").slice(0, 8000) || "(none — revise whole draft)"}
+${scoped.targetText ? JSON.stringify(scoped.targetText) : "(none — revise whole draft)"}
 
-USER INSTRUCTION (revise_scoped / optional polish hint):
-${(scoped.instruction || "").slice(0, 4000) || "(none)"}
+USER INSTRUCTION (revise_scoped):
+${scoped.instruction || "(none)"}
 
 REVIEW COMMENTS (revise_feedback):
-${
-  comments.length
-    ? comments
-        .map((c, i) => `${c.id || `R${i + 1}`}: ${c.text}`)
-        .join("\n")
-    : "(none)"
-}
+${mode === "revise_feedback" ? JSON.stringify(comments) : "(none)"}
 
 Rules:
-1. Build evidenceMap before/with the prose (id, source, level L0–L3, supports, cannotSupport).
-2. Cite only paper ids from PAPER IDS or sources named in USER MATERIALS — never invent papers.
-3. No placeholder brackets in content.
-4. polish / revise_*: return pendingSemanticDiffs for every meaning change (include commentId when from a review comment).
-5. revise_feedback: return reviewResponses aligned to each comment id.
-6. revise_scoped: if TARGET SPAN is set, rewrite only that span; return rewrittenSpan and full content with the span replaced.
-7. Never claim numeric experimental results unless HAS EXPERIMENT RESULTS is yes or USER MATERIALS contain them.
+1. For literature use exactly [P1] with the supplied identifier. Cite only PAPER IDS with supplied text. Do not expand, renumber or invent references.
+2. ${family === "polish" ? "Preserve the author's existing evidence. Do not add or change sources." : "Build evidenceMap using one source per row."} Use L3 for topics from metadata, L2 for directional findings in abstracts. Neither supports exact results, causal claims or method details.
+3. For our own measured results use L1 and exact observation labels (log:1 or table:1). Attach a verbatim quote containing each value, including its sign and units. Never infer measurements from the draft, plan, interpretation or notes.
+4. No placeholder brackets. Preserve the limits on what each source supports.
+${family === "polish" ? "5. Copy exact, unique, non-overlapping before spans, including punctuation and whitespace. Together the edits must reproduce the full proposal. Only the author can accept or reject a change." : ""}
 
-Return ONLY valid JSON:
+Return ONLY one valid JSON object. Omit irrelevant fields. Use strings for content and excerpts.
 {
-  "section": "${req.section || ""}",
-  "content": "full markdown prose after revision",
-  "rewrittenSpan": "only for revise_scoped when target span set",
-  "evidenceMap": [
+  "section": ${JSON.stringify(req.section || "")},
+  ${scoped.targetText ? '"rewrittenSpan": "only the selected text, revised"' : '"content": "complete markdown text"'},
+  ${
+    family === "writing"
+      ? `"evidenceMap": [
     {
       "id": "E1",
-      "source": "paper id or user material",
+      "source": "single paper ID, observation label or user material",
       "level": "L1|L2|L3|L0",
-      "supports": "...",
-      "cannotSupport": "..."
+      "supports": "bounded claim",
+      "cannotSupport": "limit",
+      "quote": "verbatim excerpt for observations only"
     }
-  ],
-  "pendingSemanticDiffs": [
+  ]`
+      : `"pendingSemanticDiffs": [
     { "before": "...", "after": "...", "reason": "...", "commentId": "R1" }
   ],
   "reviewResponses": [
@@ -405,82 +404,11 @@ Return ONLY valid JSON:
       "id": "R1",
       "text": "original comment",
       "stance": "agree|partial|disagree",
-      "action": "what you changed",
-      "status": "applied|pending|skipped"
+      "action": "proposed change"
     }
-  ]
+  ]`
+  }
 }`
-}
-
-async function generateJsonContent(
-  request: NextRequest,
-  json: WritingRequest,
-  prompt: string,
-  locale: WritingLocale
-): Promise<string> {
-  const temperature = Math.min(
-    Math.max(json.chatSettings.temperature ?? 0.45, 0.2),
-    0.75
-  )
-
-  if (json.provider === "ollama") {
-    const ollamaUrl =
-      process.env.NEXT_PUBLIC_OLLAMA_URL || "http://localhost:11434"
-    const response = await fetch(`${ollamaUrl}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: json.chatSettings.model,
-        stream: false,
-        format: "json",
-        options: { temperature },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a strict JSON generator for MentorOS drafting/polish coach. Output one valid JSON object only."
-          },
-          { role: "user", content: prompt }
-        ]
-      }),
-      signal: AbortSignal.timeout(180000)
-    })
-    if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`)
-    const data = await response.json()
-    return data.message?.content || ""
-  }
-
-  const generateResponse = await fetch(
-    new URL("/api/copilot/generate", request.url),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Cookie: request.headers.get("cookie") || ""
-      },
-      body: JSON.stringify({
-        chatSettings: { ...json.chatSettings, temperature },
-        provider: json.provider,
-        customModelId: json.customModelId,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You generate strictly valid JSON for MentorOS drafting or polish modules. Obey evidence discipline; never invent citations or results."
-          },
-          { role: "user", content: prompt }
-        ]
-      }),
-      signal: AbortSignal.timeout(180000)
-    }
-  )
-
-  if (!generateResponse.ok) {
-    throw new Error(writingModelHttpError(locale, generateResponse.status))
-  }
-
-  const { content } = (await generateResponse.json()) as { content: string }
-  return content
 }
 
 /** Shared handler for /api/writing (draft) and /api/polish (revise). */
@@ -489,13 +417,29 @@ export async function handleWritingCoachRequest(
   family: WritingCoachFamily
 ): Promise<NextResponse> {
   try {
-    const json = (await request.json()) as WritingRequest
+    const json = await readResearchRequest<WritingRequest>(request)
+    if (json instanceof NextResponse) return json
     const locale = resolveWritingLocale(json.locale)
-    const mode = normalizeMode(json.mode)
+    const zh = locale === "zh"
+    if (!inputFields.safeParse(json).success) {
+      return NextResponse.json(
+        {
+          message: zh
+            ? "请检查写作模式与输入材料。"
+            : "Check the writing mode and input fields."
+        },
+        { status: 400 }
+      )
+    }
+    const mode = json.mode
+    json.experimentRecord = experimentForHandoff(
+      json.experimentRecord,
+      json.ideaCard
+    )
 
     const allowed =
       family === "polish" ? POLISH_WRITING_MODES : DRAFT_WRITING_MODES
-    if (!(allowed as string[]).includes(mode)) {
+    if (!allowed.includes(mode)) {
       return NextResponse.json(
         {
           message:
@@ -507,13 +451,6 @@ export async function handleWritingCoachRequest(
                 ? "That mode belongs to drafting — use /api/writing"
                 : "That mode belongs to polish — use /api/polish"
         },
-        { status: 400 }
-      )
-    }
-
-    if (!json.chatSettings || !json.provider) {
-      return NextResponse.json(
-        { message: "chatSettings and provider are required" },
         { status: 400 }
       )
     }
@@ -530,21 +467,43 @@ export async function handleWritingCoachRequest(
       )
     }
 
+    if (mode === "revise_feedback") {
+      json.reviewComments = asArray(json.reviewComments).map((c, i) => ({
+        id: c.id || "R" + (i + 1),
+        text: c.text,
+        stance: c.stance,
+        action: c.action
+      }))
+      const ids = new Set(json.reviewComments.map(c => c.id))
+      if (!ids.size || ids.size !== json.reviewComments.length) {
+        return NextResponse.json(
+          {
+            message: zh
+              ? "请提供有唯一编号的审稿意见。"
+              : "Provide review comments with unique IDs."
+          },
+          { status: 400 }
+        )
+      }
+    }
+
     if (
-      mode === "revise_feedback" &&
-      !asArray(json.reviewComments).some(c => String(c?.text || "").trim())
+      mode === "revise_scoped" &&
+      !polishRange(
+        json.userDraft!,
+        json.scoped?.targetText,
+        json.scoped?.targetStart
+      )
     ) {
       return NextResponse.json(
         {
-          message:
-            locale === "zh"
-              ? "请先粘贴或录入审稿意见"
-              : "Add review comments before revise-from-feedback"
+          message: zh
+            ? "未能唯一定位片段，请重新选择原文。"
+            : "Select the exact passage again. The target is missing or ambiguous."
         },
         { status: 400 }
       )
     }
-
     if (
       mode === "revise_scoped" &&
       !String(json.scoped?.instruction || "").trim()
@@ -560,6 +519,24 @@ export async function handleWritingCoachRequest(
       )
     }
 
+    if (
+      family === "writing" &&
+      mode !== "outline" &&
+      mode !== "intro" &&
+      json.section?.trim() === "results" &&
+      json.publicationMode === "final" &&
+      !hasAttachedResults(json.experimentRecord)
+    ) {
+      return NextResponse.json(
+        {
+          message: zh
+            ? "撰写结果终稿前，请在实验模块确认日志或结果表。"
+            : "Attach logs or result tables in Experiment before drafting final Results."
+        },
+        { status: 400 }
+      )
+    }
+
     const hasContext =
       String(json.userMaterials || "").trim() ||
       String(json.userDraft || "").trim() ||
@@ -567,8 +544,7 @@ export async function handleWritingCoachRequest(
       json.experimentRecord ||
       json.literatureHints?.topic ||
       asArray(json.literatureHints?.gaps).length ||
-      asArray(json.literatureHints?.paperIds).length ||
-      asArray(json.reviewComments).length
+      asArray(json.literatureHints?.paperIds).length
 
     if (!hasContext) {
       return NextResponse.json(
@@ -586,58 +562,44 @@ export async function handleWritingCoachRequest(
       )
     }
 
-    const prompt = buildPrompt({ ...json, mode }, locale, family)
+    const prompt = buildPrompt(json, locale, family)
+    const content = await generateResearchContent(request, json, mode, prompt)
+    const unusable = () =>
+      NextResponse.json(
+        {
+          message: zh
+            ? "模型未返回完整可用的正文，原稿已保留。请重试。"
+            : "The model returned no usable manuscript. Your draft was preserved. Please retry."
+        },
+        { status: 502 }
+      )
 
+    let parsed: Record<string, unknown>
     try {
-      const content = await generateJsonContent(request, json, prompt, locale)
-      if (!content?.trim()) {
-        return NextResponse.json({
-          bundle: fallbackBundle(
-            json,
-            locale,
-            locale === "zh" ? "模型返回为空" : "Empty model response"
-          )
-        })
-      }
-      const parsed = JSON.parse(extractJson(content)) as Record<string, unknown>
-      const bundle = normalizeBundle(parsed, { ...json, mode }, locale)
-      if (!bundle.content.trim()) {
-        return NextResponse.json({
-          bundle: fallbackBundle(
-            json,
-            locale,
-            locale === "zh" ? "解析后正文为空" : "Empty content after parse"
-          ),
-          warning:
-            locale === "zh"
-              ? "解析后无正文，已返回占位大纲"
-              : "No prose after parse; returned placeholder outline"
-        })
-      }
-      return NextResponse.json({ bundle })
-    } catch (error: any) {
-      return NextResponse.json({
-        bundle: fallbackBundle(
-          json,
-          locale,
-          error?.message || "writing failed"
-        ),
-        warning:
-          locale === "zh"
-            ? "生成失败，已返回可编辑占位结果"
-            : "Generation failed; returned editable placeholder"
-      })
+      parsed = parseModelObject(content)
+    } catch {
+      return unusable()
     }
-  } catch (error: any) {
-    return NextResponse.json(
-      {
-        message:
-          error?.message ||
-          (family === "polish"
-            ? "Polish request failed"
-            : "Writing request failed")
-      },
-      { status: 500 }
-    )
+    const bundle = normalizeBundle(parsed, json, locale)
+    if (!bundle && mode === "revise_scoped") {
+      return NextResponse.json(
+        {
+          message: zh
+            ? "建议未能准确对应选区或违反保护要求，原稿已保留。请重新选取片段并重试。"
+            : "The proposal did not match the selection or its constraints. Your draft is unchanged. Select the passage and try again."
+        },
+        { status: 502 }
+      )
+    }
+    if (
+      !bundle ||
+      !bundle.content.trim() ||
+      /^(?:\(Placeholder outline\)|（占位大纲）)/i.test(bundle.content)
+    ) {
+      return unusable()
+    }
+    return NextResponse.json({ bundle })
+  } catch (error) {
+    return researchFailure(error)
   }
 }

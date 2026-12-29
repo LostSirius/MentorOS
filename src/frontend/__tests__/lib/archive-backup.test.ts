@@ -78,6 +78,29 @@ beforeEach(() => {
 })
 afterEach(() => jest.restoreAllMocks())
 
+it("retains only explicit research drafts when copying a v1 archive", async () => {
+  const inputs = {
+    literatureTopic: "reproducible queries",
+    literatureQuestions: ["First?", "Second?"],
+    literatureLocked: true,
+    ideaCapability: { compute: "CPU", hoursPerWeek: 4 },
+    writingMode: "draft_section" as const,
+    writingSection: "results",
+    polishMode: "revise_scoped" as const,
+    polishTarget: "A short section.",
+    reviewManual: true,
+    reviewManuscript: "Author input"
+  }
+  const a = await createArchive({ snapshot: { ...emptySnapshot(), inputs } })
+  const backup = parseArchiveBackup(await read(await exportArchiveBackup(a.id)))
+  const copy = await restoreArchiveCopy(backup, "Saved inputs")
+  expect(copy.snapshot.inputs).toEqual(inputs)
+  const altered = JSON.parse(JSON.stringify(backup))
+  altered.snapshot.inputs.providerConfig = { key: "fixture" }
+  expect(() => parseArchiveBackup(JSON.stringify(altered))).toThrow()
+  expect(getArchive(a.id)?.snapshot.inputs).toEqual(inputs)
+})
+
 it("round-trips only the selected archive and embeds local images", async () => {
   const other = await createArchive({ title: "unrelated session" })
   localStorage.setItem("other-preferences", "unrelated preference")
@@ -154,6 +177,81 @@ it("rejects wrong versions, invalid module state and nonportable references befo
   expect(() => parseArchiveBackup("{")).toThrow()
   expect(putFigureImageFromDataUrl).not.toHaveBeenCalled()
   expect(listArchives()).toHaveLength(1)
+})
+
+it("rejects malformed nested evidence before storing any restored image", async () => {
+  const { backup, original } = await fixture(local)
+  const current = { content: "Draft", mode: "intro", version: 1 }
+  for (const patch of [
+    {
+      writing: {
+        current: { ...current, evidenceMap: { source: "table:1" } },
+        history: [],
+        comments: []
+      }
+    },
+    {
+      writing: {
+        current,
+        history: [
+          {
+            bundle: {
+              ...current,
+              pendingSemanticDiffs: [{ after: "missing original" }]
+            }
+          }
+        ],
+        comments: []
+      }
+    },
+    {
+      writing: {
+        current: { ...current, sources: [{ title: "Partial", authors: 42 }] },
+        history: [],
+        comments: []
+      }
+    },
+    {
+      experimentRecord: {
+        ...backup.snapshot.experimentRecord,
+        resultTables: [42]
+      }
+    },
+    {
+      review: {
+        current: { perspectives: [{ strengths: "bad" }], checklist: [] },
+        history: []
+      }
+    }
+  ]) {
+    const raw = JSON.stringify({
+      ...backup,
+      snapshot: { ...backup.snapshot, ...patch }
+    })
+    expect(() => parseArchiveBackup(raw)).toThrow()
+    await expect(
+      restoreArchiveCopy(JSON.parse(raw), "invalid")
+    ).rejects.toThrow()
+  }
+  expect(putFigureImageFromDataUrl).not.toHaveBeenCalled()
+  expect(listArchives()).toEqual([original])
+})
+
+it("preserves the text actions and absence of bindings in earlier v1 backups", async () => {
+  const { backup } = await fixture(local)
+  const snapshot = {
+    ...backup.snapshot,
+    overview: { notes: "Keep", nextActions: ["Read the original"] },
+    writing: {
+      current: { version: 1, mode: "intro", content: "Earlier version" },
+      comments: [],
+      history: []
+    }
+  }
+  const legacy = parseArchiveBackup(JSON.stringify({ ...backup, snapshot }))
+  const copy = await restoreArchiveCopy(legacy, "legacy")
+  expect(copy.snapshot.writing?.current?.content).toEqual("Earlier version")
+  expect(copy.snapshot.overview?.nextActions).toEqual(["Read the original"])
 })
 
 it("does not stage images if the existing store is unreadable", async () => {

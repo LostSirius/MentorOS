@@ -1,48 +1,48 @@
-/**
- * Multi-source scholarly paper search via public academic APIs.
- * Sources: Semantic Scholar, OpenAlex, Crossref, Europe PMC, PubMed, DOAJ, DBLP
- * (+ arXiv via literature-review caller).
- */
+/** Multi-source scholarly search. Each request produces an auditable status. */
+import { readIndex } from "./scholarly-cache"
+import type { LiteratureSearch } from "@/lib/research-contracts"
+import { literatureQueryPlan } from "@/lib/literature-brief"
+import {
+  mergeScholarlyPapers,
+  normalizeTitle,
+  publicationYear,
+  type ScholarlyPaper
+} from "@/lib/server/scholarly-records"
 
-import { expandBilingualQueries, type DomainHit } from "@/lib/domain-lexicon"
+export { mergeScholarlyPapers } from "@/lib/server/scholarly-records"
+export type {
+  ScholarlyPaper,
+  ScholarlySource
+} from "@/lib/server/scholarly-records"
 
-export type ScholarlySource =
-  | "semantic-scholar"
-  | "openalex"
-  | "crossref"
-  | "europe-pmc"
-  | "pubmed"
-  | "doaj"
-  | "dblp"
-  | "arxiv"
+const UA = "MentorOS (https://github.com/LostSirius/MentorOS)"
 
-export type ScholarlyPaper = {
-  key: string
-  title: string
-  authors: string[]
-  year: number
-  summary: string
-  url: string
-  published: string
-  venue?: string
-  citationCount?: number
-  source: ScholarlySource
-  externalIds?: Record<string, string>
+class SourceError extends Error {
+  constructor(readonly status: number) {
+    super("Scholarly API returned HTTP " + status)
+  }
 }
 
-function normalizeTitle(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+async function requestSource(
+  url: string,
+  options: RequestInit
+): Promise<Response> {
+  options.signal?.throwIfAborted()
+  const response = await fetch(url, {
+    ...options,
+    cache: "no-store",
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(12000)])
+      : AbortSignal.timeout(12000)
+  })
+  if (!response.ok) throw new SourceError(response.status)
+  return response
 }
-
-const UA = "MentorOS/2.1 (research; mailto:mentoros@local.dev)"
 
 export async function fetchSemanticScholar(
   query: string,
-  limit = 15
+  limit = 15,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const params = new URLSearchParams({
     query,
@@ -55,27 +55,28 @@ export async function fetchSemanticScholar(
     headers["x-api-key"] = process.env.SEMANTIC_SCHOLAR_API_KEY
   }
 
-  const res = await fetch(
+  const res = await requestSource(
     `https://api.semanticscholar.org/graph/v1/paper/search?${params}`,
-    { headers, next: { revalidate: 3600 } }
+    { headers, signal }
   )
-  if (!res.ok) return []
   const data = await res.json()
   const items = Array.isArray(data?.data) ? data.data : []
 
   return items
     .map((item: any): ScholarlyPaper | null => {
+      if (!item) return null
       const title = String(item.title || "").trim()
       if (!title) return null
-      const authors = (item.authors || []).map((a: any) => a.name).filter(Boolean)
-      const year = Number(item.year) || new Date().getFullYear()
+      const authors = Array.isArray(item.authors)
+        ? item.authors.map((a: any) => a?.name).filter(Boolean)
+        : []
+      const year =
+        publicationYear(item.year) || publicationYear(item.publicationDate)
       const arxiv = item.externalIds?.ArXiv
       const url =
         item.url ||
         (arxiv ? `https://arxiv.org/abs/${arxiv}` : "") ||
-        (item.externalIds?.DOI
-          ? `https://doi.org/${item.externalIds.DOI}`
-          : "")
+        (item.externalIds?.DOI ? `https://doi.org/${item.externalIds.DOI}` : "")
       if (!url) return null
       return {
         key: `s2:${item.paperId || url}`,
@@ -84,7 +85,7 @@ export async function fetchSemanticScholar(
         year,
         summary: String(item.abstract || "").trim(),
         url,
-        published: item.publicationDate || `${year}-01-01`,
+        published: item.publicationDate || (year ? String(year) : ""),
         venue: item.venue || "",
         citationCount: item.citationCount,
         source: "semantic-scholar",
@@ -96,43 +97,44 @@ export async function fetchSemanticScholar(
 
 export async function fetchOpenAlex(
   query: string,
-  limit = 15
+  limit = 15,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const params = new URLSearchParams({
     search: query,
     per_page: String(limit),
-    sort: "relevance_score:desc",
-    mailto: "mentoros@local.dev"
+    sort: "relevance_score:desc"
   })
-  const res = await fetch(`https://api.openalex.org/works?${params}`, {
+  const res = await requestSource(`https://api.openalex.org/works?${params}`, {
     headers: { "User-Agent": UA },
-    next: { revalidate: 3600 }
+    signal
   })
-  if (!res.ok) return []
   const data = await res.json()
   const items = Array.isArray(data?.results) ? data.results : []
 
   return items
     .map((item: any): ScholarlyPaper | null => {
+      if (!item) return null
       const title = String(item.display_name || item.title || "").trim()
       if (!title) return null
-      const authors = (item.authorships || [])
+      const authors = (Array.isArray(item.authorships) ? item.authorships : [])
         .map((a: any) => a?.author?.display_name)
         .filter(Boolean)
       const year =
-        Number(item.publication_year) ||
-        Number(String(item.publication_date || "").slice(0, 4)) ||
-        new Date().getFullYear()
-      const doi = item.doi?.replace(/^https?:\/\/doi\.org\//, "")
+        publicationYear(item.publication_year) ||
+        publicationYear(item.publication_date)
+      const doi =
+        typeof item.doi === "string"
+          ? item.doi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")
+          : ""
       const landing =
         item.primary_location?.landing_page_url ||
         (doi ? `https://doi.org/${doi}` : "") ||
         item.id
       if (!landing) return null
-      const abstract =
-        item.abstract_inverted_index
-          ? reconstructOpenAlexAbstract(item.abstract_inverted_index)
-          : ""
+      const abstract = item.abstract_inverted_index
+        ? reconstructOpenAlexAbstract(item.abstract_inverted_index)
+        : ""
       return {
         key: `oa:${item.id || landing}`,
         title,
@@ -140,7 +142,7 @@ export async function fetchOpenAlex(
         year,
         summary: abstract,
         url: landing,
-        published: item.publication_date || `${year}-01-01`,
+        published: item.publication_date || (year ? String(year) : ""),
         venue: item.primary_location?.source?.display_name || "",
         citationCount: item.cited_by_count,
         source: "openalex",
@@ -155,47 +157,51 @@ function reconstructOpenAlexAbstract(
 ): string {
   const positions: { word: string; pos: number }[] = []
   for (const [word, idxs] of Object.entries(inverted)) {
-    for (const pos of idxs) positions.push({ word, pos })
+    if (!Array.isArray(idxs)) continue
+    for (const pos of idxs) {
+      if (Number.isInteger(pos) && pos >= 0) positions.push({ word, pos })
+    }
   }
   positions.sort((a, b) => a.pos - b.pos)
-  return positions
-    .map(p => p.word)
-    .join(" ")
-    .slice(0, 2000)
+  return positions.map(p => p.word).join(" ")
 }
 
 export async function fetchCrossref(
   query: string,
-  limit = 15
+  limit = 15,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const params = new URLSearchParams({
     query,
     rows: String(limit),
-    mailto: "mentoros@local.dev",
-    select: "DOI,title,author,published-print,published-online,container-title,abstract,is-referenced-by-count,URL"
+    select:
+      "DOI,title,author,published-print,published-online,issued,container-title,abstract,is-referenced-by-count,URL"
   })
-  const res = await fetch(`https://api.crossref.org/works?${params}`, {
+  const res = await requestSource(`https://api.crossref.org/works?${params}`, {
     headers: { "User-Agent": UA },
-    next: { revalidate: 3600 }
+    signal
   })
-  if (!res.ok) return []
   const data = await res.json()
   const items = Array.isArray(data?.message?.items) ? data.message.items : []
 
   return items
     .map((item: any): ScholarlyPaper | null => {
+      if (!item) return null
       const title = String(
         Array.isArray(item.title) ? item.title[0] : item.title || ""
       ).trim()
       if (!title) return null
-      const authors = (item.author || [])
-        .map((a: any) => [a.given, a.family].filter(Boolean).join(" "))
+      const authors = (Array.isArray(item.author) ? item.author : [])
+        .map(
+          (a: any) => a?.name || [a?.given, a?.family].filter(Boolean).join(" ")
+        )
         .filter(Boolean)
       const dateParts =
         item["published-print"]?.["date-parts"]?.[0] ||
         item["published-online"]?.["date-parts"]?.[0] ||
+        item.issued?.["date-parts"]?.[0] ||
         []
-      const year = Number(dateParts[0]) || new Date().getFullYear()
+      const year = publicationYear(dateParts[0])
       const doi = item.DOI
       const url = item.URL || (doi ? `https://doi.org/${doi}` : "")
       if (!url) return null
@@ -210,7 +216,8 @@ export async function fetchCrossref(
         year,
         summary: abstract,
         url,
-        published: dateParts.filter(Boolean).join("-") || `${year}-01-01`,
+        published:
+          dateParts.filter(Boolean).join("-") || (year ? String(year) : ""),
         venue: Array.isArray(item["container-title"])
           ? item["container-title"][0]
           : "",
@@ -224,7 +231,8 @@ export async function fetchCrossref(
 
 export async function fetchEuropePmc(
   query: string,
-  limit = 15
+  limit = 15,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const params = new URLSearchParams({
     query,
@@ -232,11 +240,10 @@ export async function fetchEuropePmc(
     pageSize: String(limit),
     resultType: "core"
   })
-  const res = await fetch(
+  const res = await requestSource(
     `https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params}`,
-    { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }
+    { headers: { "User-Agent": UA }, signal }
   )
-  if (!res.ok) return []
   const data = await res.json()
   const items = Array.isArray(data?.resultList?.result)
     ? data.resultList.result
@@ -244,13 +251,16 @@ export async function fetchEuropePmc(
 
   return items
     .map((item: any): ScholarlyPaper | null => {
+      if (!item) return null
       const title = String(item.title || "").trim()
       if (!title) return null
       const authors = String(item.authorString || "")
         .split(",")
         .map((s: string) => s.trim())
         .filter(Boolean)
-      const year = Number(item.pubYear) || new Date().getFullYear()
+      const year =
+        publicationYear(item.pubYear) ||
+        publicationYear(item.firstPublicationDate)
       const pmid = item.pmid
       const doi = item.doi
       const url = doi
@@ -266,9 +276,10 @@ export async function fetchEuropePmc(
         year,
         summary: String(item.abstractText || "").trim(),
         url,
-        published: item.firstPublicationDate || `${year}-01-01`,
+        published: item.firstPublicationDate || (year ? String(year) : ""),
         venue: item.journalTitle || item.bookOrReportDetails?.publisher || "",
-        citationCount: Number(item.citedByCount) || undefined,
+        citationCount:
+          item.citedByCount != null ? Number(item.citedByCount) : undefined,
         source: "europe-pmc",
         externalIds: {
           DOI: doi || "",
@@ -283,7 +294,8 @@ export async function fetchEuropePmc(
 /** NCBI PubMed via E-utilities (esearch + esummary). */
 export async function fetchPubmed(
   query: string,
-  limit = 12
+  limit = 12,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const searchParams = new URLSearchParams({
     db: "pubmed",
@@ -291,14 +303,12 @@ export async function fetchPubmed(
     retmax: String(limit),
     retmode: "json",
     sort: "relevance",
-    tool: "MentorOS",
-    email: "mentoros@local.dev"
+    tool: "MentorOS"
   })
-  const searchRes = await fetch(
+  const searchRes = await requestSource(
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${searchParams}`,
-    { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }
+    { headers: { "User-Agent": UA }, signal }
   )
-  if (!searchRes.ok) return []
   const searchData = await searchRes.json()
   const ids: string[] = Array.isArray(searchData?.esearchresult?.idlist)
     ? searchData.esearchresult.idlist
@@ -309,14 +319,12 @@ export async function fetchPubmed(
     db: "pubmed",
     id: ids.join(","),
     retmode: "json",
-    tool: "MentorOS",
-    email: "mentoros@local.dev"
+    tool: "MentorOS"
   })
-  const summaryRes = await fetch(
+  const summaryRes = await requestSource(
     `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?${summaryParams}`,
-    { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }
+    { headers: { "User-Agent": UA }, signal }
   )
-  if (!summaryRes.ok) return []
   const summaryData = await summaryRes.json()
   const result = summaryData?.result || {}
 
@@ -328,13 +336,14 @@ export async function fetchPubmed(
         .replace(/\.$/, "")
         .trim()
       if (!title) return null
-      const authors = (item.authors || [])
-        .map((a: any) => a.name)
+      const authors = (Array.isArray(item.authors) ? item.authors : [])
+        .map((a: any) => a?.name)
         .filter(Boolean)
       const year =
-        Number(String(item.pubdate || item.sortpubdate || "").slice(0, 4)) ||
-        new Date().getFullYear()
-      const doi = (item.articleids || []).find((a: any) => a.idtype === "doi")?.value
+        publicationYear(item.pubdate) || publicationYear(item.sortpubdate)
+      const doi = (item.articleids || []).find(
+        (a: any) => a.idtype === "doi"
+      )?.value
       const url = doi
         ? `https://doi.org/${doi}`
         : `https://pubmed.ncbi.nlm.nih.gov/${id}/`
@@ -345,7 +354,7 @@ export async function fetchPubmed(
         year,
         summary: "",
         url,
-        published: String(item.pubdate || `${year}-01-01`),
+        published: String(item.pubdate || (year ? String(year) : "")),
         venue: item.fulljournalname || item.source || "",
         source: "pubmed",
         externalIds: { PMID: id, DOI: doi || "" }
@@ -357,14 +366,14 @@ export async function fetchPubmed(
 /** Directory of Open Access Journals article search. */
 export async function fetchDoaj(
   query: string,
-  limit = 12
+  limit = 12,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const encoded = encodeURIComponent(query)
-  const res = await fetch(
+  const res = await requestSource(
     `https://doaj.org/api/search/articles/${encoded}?pageSize=${limit}`,
-    { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }
+    { headers: { "User-Agent": UA }, signal }
   )
-  if (!res.ok) return []
   const data = await res.json()
   const items = Array.isArray(data?.results) ? data.results : []
 
@@ -374,9 +383,9 @@ export async function fetchDoaj(
       const title = String(bib.title || "").trim()
       if (!title) return null
       const authors = (bib.author || [])
-        .map((a: any) => a.name)
+        .map((a: any) => a?.name)
         .filter(Boolean)
-      const year = Number(bib.year) || new Date().getFullYear()
+      const year = publicationYear(bib.year)
       const doi =
         (bib.identifier || []).find((i: any) => i.type === "doi")?.id || ""
       const link =
@@ -396,7 +405,7 @@ export async function fetchDoaj(
         year,
         summary: abstract,
         url,
-        published: `${year}-01-01`,
+        published: year ? String(year) : "",
         venue: bib.journal?.title || "",
         source: "doaj",
         externalIds: { DOI: doi, DOAJ: String(row.id || "") }
@@ -407,18 +416,21 @@ export async function fetchDoaj(
 
 export async function fetchDblp(
   query: string,
-  limit = 15
+  limit = 15,
+  signal?: AbortSignal
 ): Promise<ScholarlyPaper[]> {
   const params = new URLSearchParams({
     q: query,
     format: "json",
     h: String(limit)
   })
-  const res = await fetch(`https://dblp.org/search/publ/api?${params}`, {
-    headers: { "User-Agent": UA },
-    next: { revalidate: 3600 }
-  })
-  if (!res.ok) return []
+  const res = await requestSource(
+    `https://dblp.org/search/publ/api?${params}`,
+    {
+      headers: { "User-Agent": UA },
+      signal
+    }
+  )
   const data = await res.json()
   const hits = Array.isArray(data?.result?.hits?.hit)
     ? data.result.hits.hit
@@ -431,12 +443,15 @@ export async function fetchDblp(
       if (!title) return null
       const authorsRaw = info.authors?.author
       const authors = Array.isArray(authorsRaw)
-        ? authorsRaw.map((a: any) => (typeof a === "string" ? a : a.text)).filter(Boolean)
+        ? authorsRaw
+            .map((a: any) => (typeof a === "string" ? a : a.text))
+            .filter(Boolean)
         : authorsRaw
           ? [typeof authorsRaw === "string" ? authorsRaw : authorsRaw.text]
           : []
-      const year = Number(info.year) || new Date().getFullYear()
-      const url = info.ee || info.url || ""
+      const year = publicationYear(info.year)
+      const url =
+        (Array.isArray(info.ee) ? info.ee[0] : info.ee) || info.url || ""
       if (!url) return null
       return {
         key: `dblp:${hit["@id"] || url}`,
@@ -445,135 +460,241 @@ export async function fetchDblp(
         year,
         summary: "",
         url,
-        published: `${year}-01-01`,
+        published: year ? String(year) : "",
         venue: info.venue || info.journal || "",
         source: "dblp",
-        externalIds: { DBLP: String(hit["@id"] || "") }
+        externalIds: { DBLP: String(hit["@id"] || ""), DOI: info.doi || "" }
       }
     })
     .filter(Boolean) as ScholarlyPaper[]
 }
 
-export function mergeScholarlyPapers(
-  groups: ScholarlyPaper[][],
-  limit: number
-): ScholarlyPaper[] {
-  const byTitle = new Map<string, ScholarlyPaper & { sources?: string[] }>()
+function decodeXml(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+}
 
-  for (const group of groups) {
-    for (const paper of group) {
-      const key = normalizeTitle(paper.title)
-      if (!key) continue
-      const existing = byTitle.get(key)
-      if (!existing) {
-        byTitle.set(key, {
-          ...paper,
-          sources: [paper.source]
-        } as any)
-        continue
-      }
-      const sources = Array.from(
-        new Set([...(existing as any).sources || [existing.source], paper.source])
-      )
-      const preferNew =
-        (paper.summary?.length || 0) > (existing.summary?.length || 0) ||
-        (paper.citationCount || 0) > (existing.citationCount || 0)
-      const merged = preferNew
-        ? { ...existing, ...paper, url: paper.url || existing.url }
-        : {
-            ...paper,
-            ...existing,
-            summary: existing.summary || paper.summary,
-            citationCount: Math.max(
-              existing.citationCount || 0,
-              paper.citationCount || 0
-            )
-          }
-      byTitle.set(key, { ...merged, sources } as any)
+function getTag(xml: string, tag: string): string {
+  const match = xml.match(
+    new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i")
+  )
+  return match ? decodeXml(match[1]) : ""
+}
+
+function getAuthors(entry: string): string[] {
+  return [
+    ...entry.matchAll(
+      /<author>[\s\S]*?<name[^>]*>([\s\S]*?)<\/name>[\s\S]*?<\/author>/gi
+    )
+  ]
+    .map(match => decodeXml(match[1]))
+    .filter(Boolean)
+}
+
+function arxivQuery(phrases: string[]): string {
+  return phrases
+    .slice(0, 4)
+    .map(phrase => 'all:"' + phrase.replace(/["\\]/g, " ").trim() + '"')
+    .join(" OR ")
+}
+
+export async function fetchArxiv(
+  query: string,
+  limit = 24,
+  signal?: AbortSignal
+): Promise<ScholarlyPaper[]> {
+  const params = new URLSearchParams({
+    search_query: query,
+    start: "0",
+    max_results: String(limit),
+    sortBy: "relevance",
+    sortOrder: "descending"
+  })
+  const res = await requestSource(
+    "https://export.arxiv.org/api/query?" + params,
+    {
+      headers: { "User-Agent": UA },
+      signal
     }
-  }
-
-  return Array.from(byTitle.values())
-    .sort((a, b) => {
-      const c = (b.citationCount || 0) - (a.citationCount || 0)
-      if (c !== 0) return c
-      return b.year - a.year
+  )
+  const xml = await res.text()
+  if (!/<feed\b/i.test(xml)) throw new Error("Invalid arXiv response")
+  const papers: ScholarlyPaper[] = []
+  for (const [, entry] of xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)) {
+    const url = getTag(entry, "id")
+    if (/arxiv\.org\/api\/errors/i.test(url))
+      throw new Error("arXiv query rejected")
+    const id = url.match(/^https?:\/\/arxiv\.org\/abs\/(.+)$/i)?.[1]
+    const title = getTag(entry, "title")
+    if (!id || !title) continue
+    const published = getTag(entry, "published")
+    papers.push({
+      key: "arxiv:" + id,
+      source: "arxiv",
+      title,
+      authors: getAuthors(entry),
+      year: publicationYear(published),
+      summary: getTag(entry, "summary"),
+      url: "https://arxiv.org/abs/" + id,
+      published,
+      externalIds: {
+        ArXiv: id.replace(/v\d+$/i, ""),
+        DOI: getTag(entry, "arxiv:doi")
+      }
     })
-    .slice(0, limit)
+  }
+  return papers
+}
+
+export type { LiteratureSearch } from "@/lib/research-contracts"
+
+/** Score the user's query before the candidate cut, not just the most cited hits. */
+export function topicRelevance(query: string) {
+  const terms = Array.from(new Set(normalizeTitle(query).split(" "))).filter(
+    term => term.length > 1 && !/^(the|for|and|in|of|on|with|to)$/i.test(term)
+  )
+  return (paper: Pick<ScholarlyPaper, "title" | "summary">) => {
+    if (!terms.length) return 0
+    const text = normalizeTitle(paper.title + " " + paper.summary)
+    const words = new Set(text.split(" "))
+    const hits = terms.filter(term =>
+      /[\u3400-\u9fff]/.test(term) ? text.includes(term) : words.has(term)
+    )
+    return Math.round((100 * hits.length) / terms.length) / 100
+  }
 }
 
 export async function searchMultiSource(
   topic: string,
-  limit = 60
-): Promise<{
-  papers: ScholarlyPaper[]
-  sourcesUsed: string[]
-  domains: DomainHit[]
-  queryPlan: {
-    phrases: string[]
-    primaryEn: string
-    backgroundZh: string
-    backgroundEn: string
-  }
-}> {
+  limit = 60,
+  signal?: AbortSignal,
+  refresh = false
+) {
   const { phrases, domains, primaryEn, backgroundZh, backgroundEn } =
-    expandBilingualQueries(topic)
-  const secondary = phrases.find(
-    p => p !== primaryEn && !/[\u4e00-\u9fa5]/.test(p)
-  )
-  const tertiary = phrases.find(
-    p =>
-      p !== primaryEn &&
-      p !== secondary &&
-      !/[\u4e00-\u9fa5]/.test(p)
-  )
-  const bioHeavy = domains.some(d => d.id === "bio")
+    literatureQueryPlan(topic)
   const perSource = Math.min(Math.max(Math.ceil(limit / 3), 12), 25)
-
-  const tasks: { label: string; promise: Promise<ScholarlyPaper[]> }[] = [
-    { label: "Semantic Scholar", promise: fetchSemanticScholar(primaryEn, perSource) },
-    { label: "OpenAlex", promise: fetchOpenAlex(primaryEn, perSource) },
-    { label: "Crossref", promise: fetchCrossref(primaryEn, perSource) },
-    {
-      label: "Europe PMC",
-      promise: fetchEuropePmc(primaryEn, bioHeavy ? perSource : Math.max(8, Math.floor(perSource * 0.7)))
-    },
-    {
-      label: "PubMed",
-      promise: fetchPubmed(primaryEn, bioHeavy ? perSource : Math.max(6, Math.floor(perSource * 0.5)))
-    },
-    { label: "DOAJ", promise: fetchDoaj(primaryEn, Math.max(8, Math.floor(perSource * 0.6))) },
-    { label: "DBLP", promise: fetchDblp(primaryEn, perSource) }
-  ]
-  if (secondary) {
-    tasks.push(
-      { label: "Semantic Scholar", promise: fetchSemanticScholar(secondary, 12) },
-      { label: "OpenAlex", promise: fetchOpenAlex(secondary, 12) },
-      { label: "Crossref", promise: fetchCrossref(secondary, 10) },
-      { label: "DBLP", promise: fetchDblp(secondary, 10) }
-    )
+  const bioHeavy = domains.some(d => d.id === "bio")
+  type Query = {
+    source: string
+    query: string
+    run: () => ReturnType<typeof readIndex>
+    log?: LiteratureSearch
+    rows?: ScholarlyPaper[]
   }
-  if (tertiary) {
-    tasks.push(
-      { label: "Semantic Scholar", promise: fetchSemanticScholar(tertiary, 8) },
-      { label: "OpenAlex", promise: fetchOpenAlex(tertiary, 8) }
-    )
+  signal?.throwIfAborted()
+  const deadline = AbortSignal.timeout(12000)
+  const budget = signal ? AbortSignal.any([signal, deadline]) : deadline
+  const tasks: Query[] = []
+  function search(
+    source: string,
+    adapter: (
+      query: string,
+      limit: number,
+      signal?: AbortSignal
+    ) => Promise<ScholarlyPaper[]>,
+    query = primaryEn,
+    count = perSource
+  ) {
+    tasks.push({
+      source,
+      query,
+      run: () =>
+        readIndex(source, query, count, refresh, () =>
+          adapter(query, count, budget)
+        )
+    })
   }
+  search("Semantic Scholar", fetchSemanticScholar)
+  search("OpenAlex", fetchOpenAlex)
+  search("Crossref", fetchCrossref)
+  search("Europe PMC", fetchEuropePmc, primaryEn, bioHeavy ? perSource : 10)
+  search("PubMed", fetchPubmed, primaryEn, bioHeavy ? perSource : 8)
+  search("DOAJ", fetchDoaj, primaryEn, 10)
+  search("DBLP", fetchDblp)
+  search("arXiv", fetchArxiv, arxivQuery(phrases), Math.min(50, limit))
 
-  const settled = await Promise.allSettled(tasks.map(t => t.promise))
-  const sourcesUsed = new Set<string>()
-  const groups: ScholarlyPaper[][] = []
+  // Distinct angles, without sending contextual notes or uploaded material.
+  const zh = /[\u3400-\u9fff]/.test(primaryEn)
+  const adjacent = phrases.find(
+    value => value !== primaryEn && !/[\u3400-\u9fff]/.test(value)
+  )
+  search(
+    "Semantic Scholar",
+    fetchSemanticScholar,
+    primaryEn + (zh ? " 局限" : " limitations"),
+    8
+  )
+  search(
+    "OpenAlex",
+    fetchOpenAlex,
+    primaryEn + (zh ? " 应用" : " deployment"),
+    8
+  )
+  search(
+    "Crossref",
+    fetchCrossref,
+    primaryEn + (zh ? " 评估方法" : " evaluation methods"),
+    8
+  )
+  if (adjacent) search("OpenAlex", fetchOpenAlex, adjacent, 8)
 
-  settled.forEach((result, i) => {
-    if (result.status === "fulfilled" && result.value.length) {
-      groups.push(result.value)
-      sourcesUsed.add(tasks[i].label)
-    }
-  })
+  // Search independent indexes in parallel, one request at a time per index.
+  // Stop extra angles after an error (especially 429), within one shared budget.
+  // Record only attempted searches and merge primary hits in the planned order.
+  const sources = Array.from(new Set(tasks.map(task => task.source)))
+  await Promise.all(
+    sources.map(async source => {
+      for (const task of tasks) {
+        if (task.source !== source) continue
+        if (budget.aborted) break
+        const { query } = task
+        try {
+          const { rows, cachedAt } = await task.run()
+          task.rows = rows
+          task.log = {
+            source,
+            query,
+            count: rows.length,
+            status: "ok",
+            ...(cachedAt && { cachedAt })
+          }
+        } catch (error) {
+          // Keep credentials, stack traces and provider response bodies out of archives.
+          task.log = {
+            source,
+            query,
+            count: 0,
+            status: "error",
+            ...(error instanceof SourceError
+              ? { httpStatus: error.status }
+              : {}),
+            ...(deadline.aborted ||
+            (error instanceof Error && error.name === "TimeoutError")
+              ? { timedOut: true }
+              : {})
+          }
+          break
+        }
+      }
+    })
+  )
+  signal?.throwIfAborted()
+  const groups = tasks.flatMap(task => (task.rows ? [task.rows] : []))
+  const searches = tasks.flatMap(task => (task.log ? [task.log] : []))
 
   return {
-    papers: mergeScholarlyPapers(groups, limit),
-    sourcesUsed: Array.from(sourcesUsed),
+    papers: mergeScholarlyPapers(groups, limit, topicRelevance(primaryEn)),
+    sourcesUsed: Array.from(
+      new Set(searches.filter(s => s.count).map(s => s.source))
+    ),
+    searches,
     domains,
     queryPlan: { phrases, primaryEn, backgroundZh, backgroundEn }
   }

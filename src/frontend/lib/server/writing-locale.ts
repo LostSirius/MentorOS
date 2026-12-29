@@ -14,12 +14,3 @@ export function writingLanguageInstruction(
   }
   return `用简体中文撰写用户可见的写作辅导内容（大纲说明可中文）。若用户要求投稿英文章节，正文改用学术英文。硬规则：禁止编造引用/DOI/未提供的数值结果；禁止 [citation needed]、待补充 等占位符。证据层级 L1–L3 可用，L4 模型记忆禁止。`
 }
-
-export function writingModelHttpError(
-  locale: WritingLocale,
-  status: number
-): string {
-  return locale === "zh"
-    ? `模型接口返回 HTTP ${status}`
-    : `Model API returned HTTP ${status}`
-}

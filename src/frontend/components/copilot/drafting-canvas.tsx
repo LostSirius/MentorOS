@@ -181,7 +181,7 @@ export const DraftingCanvas: FC = () => {
     peerRequest.current = request
     setIsReviewing(true)
     try {
-      const { provider } = resolveModelProvider(
+      const { provider, customModelId } = resolveModelProvider(
         chatSettings.model,
         models,
         availableHostedModels,
@@ -195,6 +195,7 @@ export const DraftingCanvas: FC = () => {
         body: JSON.stringify({
           chatSettings,
           provider,
+          customModelId,
           paper: {
             title: currentIdea.slice(0, 120) || "Untitled draft",
             abstract: paragraphs[0] || "",

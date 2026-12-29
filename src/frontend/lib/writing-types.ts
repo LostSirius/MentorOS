@@ -1,100 +1,45 @@
 /** Runtime Writing Coach types — aligned with docs/distill/schemas/handoff.ts */
+import { citationGates, citationMarkdown } from "@/lib/research-citations"
+import { literalBlock } from "@/lib/research-markdown"
+import {
+  writingEvidenceGates,
+  type WritingEvidenceOptions
+} from "@/lib/writing-evidence"
 
-export type WritingLocale = "en" | "zh"
-
-export type GateSeverity = "BLOCK" | "WARN" | "INFO" | "CLEAR"
-
-export type GateResult = {
-  id: string
-  severity: GateSeverity
-  message: string
-  fixHint?: string
-}
-
-export type EvidenceLevel = "L0" | "L1" | "L2" | "L3"
-
-export type WritingMode =
-  | "outline"
-  | "draft_section"
-  | "intro"
-  | "polish"
-  | "nature_style"
-  | "revise_feedback"
-  | "revise_scoped"
-
-export type PublicationMode = "draft" | "final"
-
-export type StyleTier = "academic" | "ml_conference" | "nature_like"
-
-export type EvidenceMapItem = {
-  id: string
-  source: string
-  level: EvidenceLevel
-  supports: string
-  cannotSupport: string
-}
-
-export type SemanticDiff = {
-  before: string
-  after: string
-  reason: string
-  /** Links to a review comment id when mode is revise_feedback */
-  commentId?: string
-  accepted?: boolean
-}
-
-/** Point-by-point review / advisor comment for revision */
-export type ReviewCommentItem = {
-  id: string
-  text: string
-  stance?: "agree" | "partial" | "disagree"
-  action?: string
-  status?: "pending" | "applied" | "skipped"
-}
+import type {
+  GateResult,
+  Locale as WritingLocale,
+  WritingMode,
+  ReviewCommentItem,
+  WritingBundle,
+  WritingVersion,
+  WritingSession
+} from "@/lib/research-contracts"
+export type {
+  GateResult,
+  GateSeverity,
+  EvidenceLevel,
+  Locale as WritingLocale,
+  WritingMode,
+  PublicationMode,
+  StyleTier,
+  EvidenceMapItem,
+  SemanticDiff,
+  ReviewCommentItem,
+  WritingBundle,
+  WritingVersion,
+  WritingSession
+} from "@/lib/research-contracts"
 
 export type ScopedReviseOptions = {
   /** Exact span to rewrite; empty = whole draft */
   targetText?: string
+  /** The author's selection in the source textarea, if captured. */
+  targetStart?: number
   /** Free-form instruction, e.g. "shorten and clarify contribution 2" */
   instruction?: string
   /** Do not change scientific claims / numbers / contribution statements */
   preserveClaims?: boolean
-}
-
-export type WritingBundle = {
-  version: 1
-  mode: WritingMode
-  section?: string
-  content: string
-  evidenceMap?: EvidenceMapItem[]
-  pendingSemanticDiffs?: SemanticDiff[]
-  /** Present after revise_feedback */
-  reviewResponses?: ReviewCommentItem[]
-  publicationMode: PublicationMode
-  styleTier: StyleTier
-  locale: WritingLocale
-  /**
-   * Max prose length in units of `resolveProseCountUnit` (words for EN,
-   * non-whitespace chars for ZH). Omit / null / 0 = no limit.
-   */
-  wordLimit?: number | null
-  gates: GateResult[]
-  createdAt: string
-}
-
-export type WritingVersion = {
-  id: string
-  label: string
-  createdAt: string
-  bundle: WritingBundle
-}
-
-/** Current draft + snapshot history for A/B compare */
-export type WritingSession = {
-  version: 1
-  current: WritingBundle | null
-  history: WritingVersion[]
-  comments: ReviewCommentItem[]
 }
 
 export const WRITING_MODES: WritingMode[] = [
@@ -125,7 +70,9 @@ export const POLISH_WRITING_MODES: WritingMode[] = [
 export const WRITING_HISTORY_MAX = 12
 
 /** Common venue-ish caps; 0 = unlimited */
-export const WORD_LIMIT_PRESETS = [0, 150, 250, 500, 1000, 2000, 4000, 8000] as const
+export const WORD_LIMIT_PRESETS = [
+  0, 150, 250, 500, 1000, 2000, 4000, 8000
+] as const
 
 export type ProseCountUnit = "words" | "chars"
 
@@ -138,32 +85,32 @@ export function resolveProseCountUnit(
 }
 
 /** EN: words (+ each CJK char as one unit). ZH: non-whitespace characters. */
-export function countProseUnits(
-  text: string,
-  unit: ProseCountUnit
-): number {
+export function countProseUnits(text: string, unit: ProseCountUnit): number {
   const raw = String(text || "")
   if (!raw.trim()) return 0
   if (unit === "chars") {
-    return raw.replace(/\s+/g, "").length
+    return Array.from(raw.replace(/\s+/gu, "")).length
   }
-  const cjk = raw.match(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g)
-  const cjkCount = cjk?.length || 0
-  const withoutCjk = raw.replace(
-    /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g,
-    " "
+  let glyphs = 0
+  const withoutCjk = raw.replace(/[\p{Script=Han}\u3040-\u30ff]/gu, () => {
+    glyphs++
+    return " "
+  })
+  const words = withoutCjk.match(
+    /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’-][\p{L}\p{N}\p{M}]+)*/gu
   )
-  const words = withoutCjk
-    .trim()
-    .match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)
-  return (words?.length || 0) + cjkCount
+  return (words?.length || 0) + glyphs
 }
 
 export function normalizeWordLimit(raw: unknown): number | null {
-  if (raw == null || raw === "") return null
+  if (typeof raw !== "number" && typeof raw !== "string") return null
   const n = Math.floor(Number(raw))
   if (!Number.isFinite(n) || n <= 0) return null
   return Math.min(n, 200000)
+}
+
+export function nearWordLimit(count: number, limit?: number | null): boolean {
+  return Boolean(limit && count <= limit && count * 10 >= limit * 9)
 }
 
 export const WRITING_SECTIONS = [
@@ -180,25 +127,22 @@ export const WRITING_SECTIONS = [
 export type WritingSectionId = (typeof WRITING_SECTIONS)[number]
 
 const PLACEHOLDER_RE =
-  /\[citation needed\]|\[待验证\]|\[作者补充\]|\[TODO\]|\[FIXME\]|\[insert\s+[^\]]+\]|待补充|作者补充/gi
+  /\[\s*(?:citation needed|TODO|FIXME|TBD|unconfirmed|insert\b)[^\]\r\n]*\]|待补充|待验证|作者补充|占位大纲|placeholder outline/i
 
 const FAKE_CITATION_RE =
-  /\b(example\.com|doi\.org\/10\.0000|John Doe|Jane Doe|et al\.\s*\(20XX\)|Author\s+et\s+al\.)\b/gi
+  /\b(?:example\.(?:com|org|net)|doi\.org\/10\.0000|John Doe|Jane Doe|et al\.\s*\(20XX\)|Author\s+et\s+al\.)/i
 
 const AI_TONE_RE =
   /\b(delve into|tapestry|landscape of|it is worth noting|in today's world|leverage|utilize|robust framework|groundbreaking|revolutionary|embark on|shed light on)\b|值得注意的是|在当今时代|深入探讨|赋能|赋能于/gi
-
-const RESULT_CLAIM_RE =
-  /\b(we (achieved|obtained|got|report)|accuracy of|F1[=:]|AUC[=:]|\d+(\.\d+)?\s*%\s*(accuracy|F1|recall|precision))\b|准确率达到|我们取得了|实验结果表[明示]/gi
 
 export function emptyWritingBundle(
   locale: WritingLocale = "en",
   partial?: Partial<WritingBundle>
 ): WritingBundle {
   const base: Omit<WritingBundle, "gates"> = {
+    ...partial,
     version: 1,
     mode: partial?.mode || "outline",
-    section: partial?.section,
     content: partial?.content || "",
     evidenceMap: partial?.evidenceMap || [],
     pendingSemanticDiffs: partial?.pendingSemanticDiffs || [],
@@ -207,32 +151,23 @@ export function emptyWritingBundle(
     styleTier: partial?.styleTier || "academic",
     locale,
     wordLimit: normalizeWordLimit(partial?.wordLimit),
-    createdAt: new Date().toISOString()
+    createdAt: partial?.createdAt || new Date().toISOString()
   }
   return {
     ...base,
-    ...partial,
-    version: 1,
-    locale,
-    createdAt: partial?.createdAt || base.createdAt,
-    gates: buildWritingGates({
-      ...base,
-      ...partial,
-      version: 1,
-      locale,
-      createdAt: partial?.createdAt || base.createdAt,
-      gates: []
-    })
+    gates: buildWritingGates(base)
   }
 }
 
 export function buildWritingGates(
   bundle: Omit<WritingBundle, "gates"> & { gates?: GateResult[] },
-  opts?: { hasExperimentResults?: boolean }
+  opts?: WritingEvidenceOptions
 ): GateResult[] {
-  const gates: GateResult[] = []
+  const gates: GateResult[] = [
+    ...citationGates(bundle),
+    ...writingEvidenceGates(bundle, opts)
+  ]
   const content = bundle.content || ""
-  const hasResults = Boolean(opts?.hasExperimentResults)
 
   if (PLACEHOLDER_RE.test(content)) {
     gates.push({
@@ -248,7 +183,6 @@ export function buildWritingGates(
           : "Remove placeholders or add verifiable citations before export"
     })
   }
-  PLACEHOLDER_RE.lastIndex = 0
 
   if (FAKE_CITATION_RE.test(content)) {
     gates.push({
@@ -264,31 +198,6 @@ export function buildWritingGates(
           : "Use only LiteraturePacket paper ids, DOIs, or user-provided sources"
     })
   }
-  FAKE_CITATION_RE.lastIndex = 0
-
-  if (
-    bundle.publicationMode === "final" &&
-    !hasResults &&
-    RESULT_CLAIM_RE.test(content) &&
-    (bundle.section === "results" ||
-      bundle.section === "experiments" ||
-      bundle.mode === "draft_section" ||
-      bundle.mode === "nature_style")
-  ) {
-    gates.push({
-      id: "g2-provenance",
-      severity: "BLOCK",
-      message:
-        bundle.locale === "zh"
-          ? "Final 模式出现结果声称，但无实验 provenance（G2/G5）"
-          : "Final mode has result claims without experiment provenance (G2/G5)",
-      fixHint:
-        bundle.locale === "zh"
-          ? "切换 Draft 模式，或先在实验模块粘贴 runLog/结果表"
-          : "Switch to Draft mode, or attach run logs/tables in Experiment first"
-    })
-  }
-  RESULT_CLAIM_RE.lastIndex = 0
 
   const aiHits = content.match(AI_TONE_RE)
   if (aiHits && aiHits.length >= 3) {
@@ -305,7 +214,6 @@ export function buildWritingGates(
           : "Run polish mode and confirm semantic diffs"
     })
   }
-  AI_TONE_RE.lastIndex = 0
 
   if (
     (bundle.mode === "polish" ||
@@ -315,7 +223,7 @@ export function buildWritingGates(
   ) {
     gates.push({
       id: "g7-pending-diff",
-      severity: "WARN",
+      severity: bundle.publicationMode === "final" ? "BLOCK" : "WARN",
       message:
         bundle.locale === "zh"
           ? "存在未确认的语义改动（G7）"
@@ -344,9 +252,8 @@ export function buildWritingGates(
   if (!content.trim()) {
     gates.push({
       id: "empty",
-      severity: "INFO",
-      message:
-        bundle.locale === "zh" ? "尚无正文" : "No prose generated yet"
+      severity: bundle.publicationMode === "final" ? "BLOCK" : "INFO",
+      message: bundle.locale === "zh" ? "尚无正文" : "No prose generated yet"
     })
   }
 
@@ -375,7 +282,7 @@ export function buildWritingGates(
             ? "缩短正文，或提高上限；Final 模式下超限将阻断定稿"
             : "Shorten the prose or raise the limit; Final mode blocks when over"
       })
-    } else if (count >= Math.floor(limit * 0.9)) {
+    } else if (nearWordLimit(count, limit)) {
       gates.push({
         id: "g-length-near",
         severity: "WARN",
@@ -395,7 +302,10 @@ export function buildWritingGates(
     gates.push({
       id: "clear",
       severity: "CLEAR",
-      message: bundle.locale === "zh" ? "门禁通过" : "Gates clear"
+      message:
+        bundle.locale === "zh"
+          ? "本次检查未发现阻断项。"
+          : "No blocking issues found in these checks."
     })
   }
 
@@ -403,88 +313,137 @@ export function buildWritingGates(
 }
 
 export function writingToMarkdown(bundle: WritingBundle): string {
+  const zh = bundle.locale === "zh"
+  const modes: Record<WritingMode, string> = {
+    outline: "大纲",
+    draft_section: "分节起草",
+    intro: "引言",
+    polish: "润色",
+    nature_style: "Nature 风格",
+    revise_feedback: "按意见改稿",
+    revise_scoped: "局部改稿"
+  }
+  const sections: Record<WritingSectionId, string> = {
+    abstract: "摘要",
+    introduction: "引言",
+    related_work: "相关工作",
+    method: "方法",
+    experiments: "实验",
+    results: "结果",
+    discussion: "讨论",
+    conclusion: "结论"
+  }
+  const style = {
+    academic: "学术",
+    ml_conference: "机器学习会议",
+    nature_like: "Nature 风格"
+  }
+  const section =
+    bundle.section && zh && Object.hasOwn(sections, bundle.section)
+      ? sections[bundle.section as WritingSectionId]
+      : bundle.section
+  const blocked =
+    !bundle.gates?.length || bundle.gates.some(g => g.severity === "BLOCK")
   const lines = [
-    `# Writing · ${bundle.mode}${bundle.section ? ` · ${bundle.section}` : ""}`,
+    [
+      zh ? "# 论文稿件" : "# Writing",
+      zh ? modes[bundle.mode] : bundle.mode,
+      section
+    ]
+      .filter(Boolean)
+      .join(" · "),
     "",
-    `- Publication: ${bundle.publicationMode}`,
-    `- Style: ${bundle.styleTier}`,
-    `- Locale: ${bundle.locale}`,
+    blocked
+      ? zh
+        ? "> 工作草稿 · 完整性检查尚未通过，不能作为终稿提交。"
+        : "> Working draft · Resolve the blocking checks before submission."
+      : zh
+        ? "- 稿件模式 · " +
+          (bundle.publicationMode === "final" ? "终稿" : "草稿")
+        : "- Publication · " + bundle.publicationMode,
+    zh
+      ? "- 风格 · " + (style[bundle.styleTier] || "未指定")
+      : "- Style · " + bundle.styleTier,
+    zh ? "- 写作语言设置 · 中文" : "- Requested language · English",
     bundle.wordLimit
-      ? `- Length cap: ${bundle.wordLimit} ${resolveProseCountUnit(bundle.locale)}`
+      ? zh
+        ? `- 篇幅上限 · ${bundle.wordLimit} 个非空白字符`
+        : `- Length cap · ${bundle.wordLimit} words`
       : null,
-    `- Created: ${bundle.createdAt}`,
+    (zh ? "- 创建时间 · " : "- Created · ") + bundle.createdAt,
     "",
-    "## Content",
+    zh ? "## 正文" : "## Content",
     "",
-    bundle.content || "(empty)",
+    bundle.content || (zh ? "（空）" : "(empty)"),
     ""
-  ].filter(Boolean) as string[]
+  ].filter((line): line is string => line !== null)
   if (bundle.evidenceMap?.length) {
-    lines.push("## Evidence Map", "")
+    lines.push(zh ? "## 证据对照" : "## Evidence map", "")
     for (const e of bundle.evidenceMap) {
       lines.push(
         `- **${e.id}** [${e.level}] ${e.source}`,
-        `  - Supports: ${e.supports}`,
-        `  - Cannot support: ${e.cannotSupport}`
+        (zh ? "  - 支持 · " : "  - Supports · ") + e.supports,
+        (zh ? "  - 不支持 · " : "  - Cannot support · ") + e.cannotSupport
       )
+      if (e.quote) lines.push("", literalBlock(e.quote), "")
     }
     lines.push("")
   }
   if (bundle.pendingSemanticDiffs?.length) {
-    lines.push("## Semantic Diffs", "")
+    lines.push(zh ? "## 修改记录" : "## Suggested edits", "")
     for (const d of bundle.pendingSemanticDiffs) {
+      const status =
+        d.accepted === true
+          ? zh
+            ? "已接受"
+            : "accepted"
+          : d.accepted === false
+            ? zh
+              ? "已拒绝"
+              : "rejected"
+            : zh
+              ? "待决定"
+              : "pending"
       lines.push(
-        `- [${d.accepted === true ? "accepted" : d.accepted === false ? "rejected" : "pending"}]${d.commentId ? ` (${d.commentId})` : ""} ${d.reason}`,
-        `  - before: ${d.before}`,
-        `  - after: ${d.after}`
+        `- [${status}]${d.commentId ? ` (${d.commentId})` : ""} ${d.reason}`,
+        (zh ? "  - 原文 · " : "  - Before · ") + d.before,
+        (zh ? "  - 建议 · " : "  - After · ") + d.after
       )
     }
     lines.push("")
   }
   if (bundle.reviewResponses?.length) {
-    lines.push("## Review Responses", "")
+    lines.push(zh ? "## 审稿回复" : "## Review responses", "")
+    const statuses = { pending: "待处理", applied: "已应用", skipped: "已跳过" }
+    const stances = { agree: "同意", partial: "部分同意", disagree: "不同意" }
     for (const r of bundle.reviewResponses) {
+      const status = r.status || "pending"
+      const stance = r.stance && zh ? stances[r.stance] : r.stance
       lines.push(
-        `- **${r.id}** [${r.status || "pending"}] stance=${r.stance || "—"}`,
-        `  - comment: ${r.text}`,
-        `  - action: ${r.action || "—"}`
+        `- **${r.id}** [${zh ? statuses[status] : status}] ${stance || "—"}`,
+        (zh ? "  - 意见 · " : "  - Comment · ") + r.text,
+        (zh ? "  - 处理 · " : "  - Action · ") + (r.action || "—")
       )
     }
     lines.push("")
   }
   if (bundle.gates?.length) {
-    lines.push("## Gates", "")
+    lines.push(zh ? "## 完整性检查" : "## Checks", "")
     for (const g of bundle.gates) {
-      lines.push(`- **${g.severity}** ${g.id}: ${g.message}`)
+      lines.push(
+        g.id === "clear" && g.severity === "CLEAR"
+          ? "- " + g.message
+          : `- **${g.severity}** ${g.id} · ${g.message}`
+      )
+      if (g.fixHint) lines.push("  - " + g.fixHint)
     }
   }
+  const bibliography = citationMarkdown(bundle)
+  if (bibliography) lines.push("", bibliography)
   return lines.join("\n")
 }
 
-export function applyAcceptedDiffs(
-  content: string,
-  diffs: SemanticDiff[]
-): string {
-  let next = content
-  for (const d of diffs) {
-    if (d.accepted === true && d.before && next.includes(d.before)) {
-      next = next.replace(d.before, d.after)
-    }
-  }
-  return next
-}
-
-/** Apply scoped rewrite: replace target span, or whole doc if no target. */
-export function applyScopedRewrite(
-  content: string,
-  targetText: string | undefined,
-  rewritten: string
-): string {
-  const target = (targetText || "").trim()
-  if (!target) return rewritten
-  if (content.includes(target)) return content.replace(target, rewritten)
-  return rewritten
-}
+export { applyAcceptedDiffs, applyScopedRewrite } from "@/lib/polish-edits"
 
 export function emptyWritingSession(): WritingSession {
   return { version: 1, current: null, history: [], comments: [] }
@@ -493,11 +452,11 @@ export function emptyWritingSession(): WritingSession {
 export function isWritingBundle(value: unknown): value is WritingBundle {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      (value as WritingBundle).version === 1 &&
-      typeof (value as WritingBundle).content === "string" &&
-      typeof (value as WritingBundle).mode === "string" &&
-      !Array.isArray((value as { history?: unknown }).history)
+    typeof value === "object" &&
+    (value as WritingBundle).version === 1 &&
+    typeof (value as WritingBundle).content === "string" &&
+    typeof (value as WritingBundle).mode === "string" &&
+    !Array.isArray((value as { history?: unknown }).history)
   )
 }
 
@@ -508,7 +467,10 @@ export function isWritingSession(value: unknown): value is WritingSession {
     v.version === 1 &&
     Array.isArray(v.history) &&
     Array.isArray(v.comments) &&
-    !("checklist" in v && Array.isArray((v as { checklist?: unknown }).checklist))
+    !(
+      "checklist" in v &&
+      Array.isArray((v as { checklist?: unknown }).checklist)
+    )
   )
 }
 
@@ -519,7 +481,9 @@ export function normalizeWritingSession(raw: unknown): WritingSession {
     return {
       version: 1,
       current: raw.current || null,
-      history: Array.isArray(raw.history) ? raw.history.slice(0, WRITING_HISTORY_MAX) : [],
+      history: Array.isArray(raw.history)
+        ? raw.history.slice(0, WRITING_HISTORY_MAX)
+        : [],
       comments: Array.isArray(raw.comments) ? raw.comments : []
     }
   }

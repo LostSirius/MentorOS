@@ -10,6 +10,7 @@ const createJestConfig = nextJest({
 const config: Config = {
   coverageProvider: "v8",
   testEnvironment: "jsdom",
+  transform: { "\\.md$": "<rootDir>/scripts/markdown-transform.cjs" },
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
   // Playwright specs live here but are not Jest suites (missing @playwright/test in default install).
   testPathIgnorePatterns: [

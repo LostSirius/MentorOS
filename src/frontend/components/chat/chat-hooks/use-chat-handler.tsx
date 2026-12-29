@@ -10,12 +10,12 @@ import { ChatChangedError } from "@/db/messages"
 import { buildFinalMessages } from "@/lib/build-prompt"
 import { emitPetEvent } from "@/lib/desktop-pet/events"
 import { Tables } from "@/supabase/types"
-import { ChatMessage, ChatPayload, LLMID, ModelProvider } from "@/types"
+import { ChatMessage, ChatPayload, LLMID } from "@/types"
 import { useRouter } from "next/navigation"
 import { useCallback, useContext, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { LLM_LIST } from "../../../lib/models/llm/llm-list"
+import { workspaceModel } from "@/lib/models/workspace"
 import {
   createTempMessages,
   saveChatTurn,
@@ -44,6 +44,7 @@ export const useChatHandler = () => {
     setSelectedChat,
     setChats,
     setSelectedTools,
+    availableHostedModels,
     availableLocalModels,
     availableOpenRouterModels,
     chatRequest,
@@ -228,19 +229,7 @@ export const useChatHandler = () => {
       setIsFilePickerOpen(false)
       if (appending) setNewMessageImages([])
 
-      const modelData = [
-        ...models.map(model => ({
-          modelId: model.model_id as LLMID,
-          modelName: model.name,
-          provider: "custom" as ModelProvider,
-          hostedId: model.id,
-          platformLink: "",
-          imageInput: false
-        })),
-        ...LLM_LIST,
-        ...availableLocalModels,
-        ...availableOpenRouterModels
-      ].find(llm => llm.modelId === chatSettings?.model)
+      const modelData = workspaceModel(chatSettings?.model, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
 
       validateChatSettings(
         chatSettings,
