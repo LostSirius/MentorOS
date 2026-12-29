@@ -19,21 +19,29 @@
 <p align="center">
   <a href="#快速开始">安装与本地自检</a> ·
   <a href="#八大研究模块">八个研究模块</a> ·
+  <a href="docs/research-methods.md">研究方法与引用</a> ·
+  <a href="docs/research-checks.md">复现实例</a> ·
   <a href="#系统架构">系统架构</a> ·
   <a href="docs/distill/README.md">开发文档</a> ·
   <a href="#english">English</a>
 </p>
 
-[![文献调研页面，演示输入多模态检索增强生成、限定检索范围并选择 12 篇文献](docs/images/literature-workspace.png)](docs/images/literature-workspace.png)
+[![文献调研页面，以多模态检索增强生成为例，锁定三个研究问题，设定 12 篇并预览中英文检索词](docs/images/literature-workspace.png)](docs/images/literature-workspace.png)
 
 ## 第一次打开工作台
 
 1. 完成[安装与本地自检](#快速开始)并启动前后端。可以先不填模型密钥。
-2. 在 **文献** 输入“多模态检索增强生成”，选择 12 篇，查看页面识别出的中英文关键词。
-3. 切到 **总览** 查看尚缺的研究材料，再回到 **文献**。输入的主题会保留。需要生成内容时，再配置模型并启动调研。
+2. 在 **文献** 输入“多模态检索增强生成”，将纳入篇数设为 12，查看中英文关键词。展开研究问题，调整并锁定其中两到三个。
+3. 切到 **总览** 查看尚缺的研究材料，再回到 **文献**。输入的主题会保留。点 **保存** 创建存档，之后可按需开启自动保存。需要生成综述时，再配置模型并启动调研。
 
 > [!IMPORTANT]
 > 研究者需要自行核对原文、数据与引用。MentorOS 原创部分采用 [PolyForm Noncommercial 1.0.0](LICENSE)，限非商业使用。第三方组件沿用[各自的许可](docs/THIRD_PARTY_NOTICES.md)。
+
+### 如何核对一条结论
+
+在[可复现的示例](docs/research-checks.md)中，研究者比较结构化模板和自由笔记。综述里的 `[P1]` 指向 [PRISMA-S 论文](https://doi.org/10.1186/s13643-020-01542-z)，用来说明如何报告检索过程。写作中出现的“记录了 6 项和 4 项”则来自示例表 `table:1`。打开正文引用和实验摘录，就能分别找到两种依据。
+
+这些数字是合成数据。更换检索主题、修改结果或接受改稿后，回到总览查看需要重新核对的项目。[研究方法与引用](docs/research-methods.md)列出了各环节参考的论文、实践指南、实现位置和检查边界。
 
 ## 项目概述
 
@@ -43,16 +51,16 @@
 
 默认从 **文献** 开始。可随时返回 **总览** 检查进度。
 
-| 模块 | 核心产出 | 下一步 |
+| 模块 | 可以做什么 | 交接前需核对 |
 | :--- | :--- | :--- |
-| 🧭 **总览 Overview** | Material Passport、状态、分数与缺口 | 推荐下一动作 |
-| 📚 **文献 Literature** | 有出处的综述包、研究问题与空白 | Idea / 撰写 |
-| 💡 **Idea** | 候选构思、五维评估与 `IdeaCard` | 实验 |
-| 🧪 **实验 Experiment** | 锁定的实验配方、真实结果与诚实解读 | 撰写 |
-| ✍️ **撰写 Writing** | 证据门控的大纲、分节与初稿 | 图表 |
-| 📊 **图表 Figures** | Motivated example、方案总览与结果图 | 审稿 |
-| 🔎 **审稿 Review** | 多视角预投稿审查与逐点回复提纲 | 润色 |
-| ✨ **润色 Polish** | 按意见改稿与语义差异 | 人工确认 |
+| 🧭 **总览 Overview** | 汇总当前资料和待办，跳转到对应模块 | 改过的内容是否重新检查 |
+| 📚 **文献 Literature** | 追溯查询记录、原始摘要和综述引文 | 研究问题、来源、同一研究的多份报告 |
+| 💡 **选题 Idea** | 比较候选，评估风险和五个维度 | 预测、对照、反证条件及资源 |
+| 🧪 **实验 Experiment** | 锁定计划，附上结果，逐项解读 | 日志和表格里能否找到对应数字 |
+| ✍️ **撰写 Writing** | 写大纲、分节起草、保留版本 | 正文引用、实验摘录和篇幅 |
+| 📊 **图表 Figures** | 从原表生成预览，用数据表核对图形 | 坐标、单位、缺失值和误差 |
+| 🔎 **审稿 Review** | 定位问题，整理逐条回复 | 审查范围、稿件版本和严重问题 |
+| ✨ **润色 Polish** | 对照原文接受、拒绝或撤销建议 | 修改有没有改变数字或结论 |
 
 ---
 
@@ -60,30 +68,35 @@
 
 ```mermaid
 flowchart LR
-    U["研究者"] --> UI["MentorOS · Next.js :3000"]
-    UI --> M["八大研究模块"]
-    UI --> C["Agent Chat"]
-    UI --> A["Archive / Local Data"]
-    M <--> H["结构化 Handoff"]
-    C --> S["Supervisor-Skills · FastAPI :8000"]
-    S --> P["Silent Prompt Injection"]
-    P --> L["LLM Providers / Ollama"]
-    L --> C
-    M --> G{"Integrity Gates"}
-    G -->|WARN / BLOCK| U
-    G -->|Clear| H
+    U["研究者"] --> UI["MentorOS · Next.js"]
+    UI --> M["七个生成模块"]
+    UI --> C["聊天与画布"]
+    M --> H["版本、引用、实验材料"]
+    H --> O["本地总览与待办"]
+    O --> U
+    H <--> A["浏览器研究存档"]
+    C <--> D["本机聊天、设置与文件"]
+    M --> T["服务端任务与证据规则"]
+    T --> L["所选模型服务或 Ollama"]
+    C --> L
+    T -->|选用 Supervisor| S["FastAPI · 本地技能与模型网关"]
+    C -->|技能识别或 Supervisor| S
+    S --> P["后端配置的模型服务"]
+    M -->|文献检索词| I["学术索引"]
 ```
 
-本地单用户存储（`/api/local-db`），**不依赖 Supabase 账号**。`/zh` ↔ `/en` 软切换时尽量保留会话与附件。
+单用户模式使用本机存储，无需 Supabase 账号。七个生成模块共用[任务路由](src/frontend/lib/research-workflow.ts)和[服务端模型调用](src/frontend/lib/server/model-client.ts)，支持逐步操作。总览只读取当前会话。应用不会自动执行实验或提交论文。
+
+**数据去向**　检索词会发给学术索引，摘要中明确提供的代码仓库可能触发 GitHub 查询。生成内容时，与任务相关的笔记、摘录、稿件或数据可能发送给所选服务。模型失败不会悄悄换到另一家服务。专用生图接口有独立配置。使用未公开材料前请检查服务设置和保密要求。
 
 ---
 
 ## 核心能力
 
-- 工作台：模块页、Archive、可折叠对话（快捷键 `e`）、Settings / API Keys
-- 证据与门禁：`docs/distill/shared/*`；Idea 五维 Higher / Faster / Stronger / Cheaper / Broader
-- 多模型对话与本地上传（PDF / DOCX / MD / TXT 等）
-- 桌宠随当前模型换皮、随模块进度成长
+- 多模型聊天和可折叠对话区，快捷键为 `e`。
+- 研究存档保留输入草稿、稿件历史、来源和确认记录，可恢复为独立副本。
+- 支持可选取文字的 PDF、DOCX、Markdown、TXT 等。扫描件请先识别文字。结果表支持 CSV、TSV 和同列 JSON 对象数组。
+- 桌宠随当前模型和研究进度变化。
 
 ---
 
@@ -179,7 +192,7 @@ npm ci --prefix src/frontend
 python scripts/check_agent.py
 ```
 
-看到 `PASS · 14 procedures` 表示前端能读取全部内置流程，并通过了聊天意图识别、画布组合和中文回退测试。检查会临时启动仅本机可访问的 FastAPI 服务，结束后自动关闭。它使用随仓库提供的文件，无需密钥，也不会调用模型服务。
+看到 `PASS · 14 procedures` 表示前端能读取 14 项内置流程，聊天意图识别、上下文切换、画布组合和中文回退检查已通过。检查会临时启动仅本机可访问的 FastAPI 服务，结束后自动关闭。它使用随仓库提供的文件，无需密钥，也不会调用模型服务。
 
 ### 3. 配置模型
 
@@ -191,7 +204,9 @@ cp .env.local.example .env.local
 cd ../..
 ```
 
-按需在 `.env.local` 填入 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GEMINI_API_KEY` 等；也可以启动后在 **Settings → API Keys** 中设置。
+按需在 `.env.local` 填入 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GEMINI_API_KEY` 等。也可以启动后在 **Settings → API Keys** 中设置。
+
+选择 Supervisor 时，请在 [后端环境配置](src/backend/.env.example)中设置准备使用的服务密钥和模型，保存为 `src/backend/.env`。建议只配置要使用的一家服务。后端没有收到单次请求的上游密钥时，优先使用 `ANTHROPIC_API_KEY`，其次使用 `OPENAI_API_KEY`。`ANTHROPIC_MODEL` 和 `OPENAI_MODEL` 可指定对应的模型。请按[服务商的可用模型和接口限制](docs/research-methods.md#界面与工程依据)选择，代理使用的别名需与实际服务匹配。
 
 > [!WARNING]
 > `.env.local` 已被 Git 忽略。不要把真实 API Key 写入源码、Issue、日志或提交历史。
@@ -224,7 +239,9 @@ npm run dev             # http://localhost:3000
 | `npm run build` / `npm start` | 构建和启动生产版本。界面使用系统字体，构建时无需下载 Google Fonts |
 | `node scripts/check-runtime-config.cjs` | 构建后检查中英文页面、模型配置和本地模拟模型列表，无需真实密钥 |
 | `node scripts/check-retrieval.cjs` | 构建后在临时资料库中验证文件上传、索引、检索与失败回退。默认使用本地模拟服务，可加 `--offline-cache 目录` 测试离线模型 |
-| `npm run type-check` | TypeScript |
+| `node scripts/check-research.cjs` | 构建后用临时服务核验研究任务、模型请求、限流响应和文档提取 |
+| `npm run type-check` / `npm run type-check:tests` | 分别检查应用代码和 Jest 测试的 TypeScript 类型 |
+| [浏览器回归测试](docs/research-checks.md#browser) | 在生产构建中操作八个模块，核对引用、数据变更、备份恢复、键盘、窄屏与明暗主题 |
 | `npm test` | Jest |
 
 <details>
@@ -253,7 +270,7 @@ npm run dev             # http://localhost:3000
 
 1. 在「研究区 → 存档」保存当前工作。在「设置 → 备份」选择存档，核对名称和时间后点击「下载 JSON 备份」。
 2. 在另一台电脑打开 MentorOS，在同一页面选择刚下载的文件。核对存档名称、时间和图表数，再点「恢复为副本」。导入成功后，去存档列表打开副本。原档和正在编辑的草稿都会保留。
-3. 核对笔记、图表和需要的材料后，再清理原设备。备份包含该存档的研究内容和保存在浏览器中的本地图像。外部图片仅保留链接，链接失效前请另存原图。
+3. 核对笔记、图表和需要的材料后，再清理原设备。备份包含该存档的研究内容、输入草稿、保存在浏览器中的本地图像。仅在文件选择器中临时附加的文件请单独留存。外部图片仅保留链接，链接失效前请另存原图。
 
 单份备份上限为 128 MiB。JSON 为明文，可能含尚未公开的研究材料，请妥善保管。只导入可信的本功能导出文件。旧版的整站存储导出、聊天、单独上传的文件和账户设置不属于这一格式。若空间不足或图片缺失，请保留原档并检查浏览器存储。
 
@@ -269,17 +286,18 @@ npm run dev             # http://localhost:3000
 
 ## Agent 技能
 
-运行时：`src/backend/plugins/phd-research/skills/`，与 `docs/distill/injectable/*` 静默叠加。**产品 UI 不展示 skill 名。** 详见 [集成说明](docs/INTEGRATIONS.md)与[技能归属](src/backend/plugins/phd-research/skills/ATTRIBUTION.md)。
+聊天可从 FastAPI 获取内置流程。研究模块的 13 种操作按任务选用[固定流程段落](src/frontend/lib/server/research-procedures.ts)，与[模块约束](docs/distill/injectable/)一起编入服务端。修改这些 Markdown 文件后请重新构建前端。前端无需把技能目录复制到公开静态目录。详见[集成说明](docs/INTEGRATIONS.md)与[技能归属](src/backend/plugins/phd-research/skills/ATTRIBUTION.md)。
 
 | Skill | 用途 |
 | --- | --- |
 | `literature-review` · `deep-research` | 文献 |
 | `brainstorm` · `idea-evaluator` | Idea |
-| `benchmark-paper-template` | 实验 |
+| `benchmark-paper-template` · `tech-paper-template` | 实验与大纲 |
 | `paper-writer` · `intro-drafter` | 撰写 |
-| `figure-designer` | 图表 |
+| `figure-designer` · `drawio-reconstruction` | 图表 |
 | `pre-submission-reviewer` · `scientific-feedback` | 审稿 |
 | `paper-polish` | 润色 |
+| `vibe-research-workflow` | 聊天内的研究流程指引 |
 
 ---
 
@@ -287,7 +305,9 @@ npm run dev             # http://localhost:3000
 
 | 文档 | 用途 |
 | --- | --- |
-| [docs/distill/README.md](docs/distill/README.md) | 蒸馏包 |
+| [研究方法与引用](docs/research-methods.md) | 各阶段的论文、博客、技术指南、实现与局限 |
+| [示例与验证步骤](docs/research-checks.md) | 合成案例、操作路径和无密钥回归测试 |
+| [docs/distill/README.md](docs/distill/README.md) | 模块规范及实现入口 |
 | [docs/distill/modules/](docs/distill/modules/) | 分模块 playbook |
 | [docs/distill/shared/](docs/distill/shared/) | HITL / 证据 / 门禁 |
 | [docs/distill/schemas/handoff.ts](docs/distill/schemas/handoff.ts) | 交接契约 |
@@ -298,7 +318,9 @@ npm run dev             # http://localhost:3000
 
 ## English
 
-**MentorOS** is a local research workbench: eight modules plus an agent chat that injects academic skills silently. Humans keep claims and publication decisions; the app does not auto-submit papers.
+**MentorOS** is a local research workbench for tracking a claim back to its paper, original table or log. Seven research modules use task-specific instructions. The overview checks the current records locally. Authors decide which conclusions and edits to accept and when to submit.
+
+See the [research methods and citations](docs/research-methods.md) and the [reproducible example](docs/research-checks.md). External searches send queries to scholarly indexes. Model requests can include notes, excerpts and research data. Check the selected service before using unpublished material.
 
 ```text
 literature → idea → experiment → writing → figures → review → polish → overview
@@ -310,7 +332,7 @@ On small screens, switch between the research and chat panels. Before updating, 
 
 For existing installations, replace port 6000 in both backend URLs in `src/frontend/.env.local` with the new default `http://127.0.0.1:8000` and restart both services.
 
-Quick start: `python main.py` in `src/backend`, `npm run dev` in `src/frontend`. Original MentorOS contributions are **noncommercial**; third-party components retain their own licenses. See [`LICENSE`](LICENSE) and [third-party notices](docs/THIRD_PARTY_NOTICES.md).
+After [installing dependencies](#快速开始), run `python main.py` in `src/backend` and `npm run dev` in `src/frontend`. Original MentorOS contributions are **noncommercial**. Third-party components retain their own licenses. See [`LICENSE`](LICENSE) and [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
 ---
 

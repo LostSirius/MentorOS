@@ -1,14 +1,14 @@
-# Distill Package · README
+# MentorOS 研究模块规范
 
-本目录是 MentorOS 的 **可执行蒸馏包（L4-ready）**。实现任一研究模块时，以这里为准，而不是临时去翻六个上游 GitHub。
+八个模块使用相同的[交接类型](schemas/handoff.ts)和[证据规则](shared/evidence-discipline.md)。各阶段的依据、限制和代码入口见[研究方法与引用](../research-methods.md)，完整案例见[复现说明](../research-checks.md)。
 
 ## 如何使用（开发者 / Agent）
 
-1. 读本 README + 对应 `modules/<name>.md`  
-2. 遵守 `shared/*` 铁律  
-3. I/O 对齐 `schemas/handoff.ts`  
-4. API/模型侧拼接 `injectable/<name>.system.md` + 已有 `phd-research/skills/*/SKILL.md`  
-5. 需要溯源时查 `sources/*`  
+1. 读本 README + 对应 `modules/<name>.md`
+2. 遵守 `shared/*` 铁律
+3. I/O 对齐 `schemas/handoff.ts`
+4. 对照[任务路由](../../src/frontend/lib/research-workflow.ts)和[服务端规则组合](../../src/frontend/lib/server/research-procedures.ts)选用模块约束与已归属的技能段落。
+5. 在 [sources/](sources/) 查阅上游来源和使用范围，改动后运行对应检查。
 
 ## 目录
 
@@ -28,24 +28,20 @@ docs/distill/
 |----|----------|------------|----------|
 | literature | modules/literature.md | literature.system.md | literature-review · deep-research |
 | idea | modules/idea.md | idea.system.md | brainstorm · idea-evaluator |
-| experiment | modules/experiment.md | experiment.system.md | benchmark-paper-template |
-| writing | modules/writing.md | writing.system.md | paper-writer · intro-drafter |
-| figures | modules/figures.md | figures.system.md | figure-designer |
-| review | modules/review.md | review.system.md | scientific-feedback · pre-submission |
+| experiment | modules/experiment.md | experiment.system.md | benchmark-paper-template · tech-paper-template |
+| writing | modules/writing.md | writing.system.md | tech-paper-template · paper-writer · intro-drafter |
+| figures | modules/figures.md | figures.system.md | figure-designer · drawio-reconstruction |
+| review | modules/review.md | review.system.md | pre-submission-reviewer · scientific-feedback |
 | polish | modules/polish.md | polish.system.md | paper-polish |
 | overview | modules/overview.md | — | 聚合 |
 
-流水线顺序：撰写 → 图表 → 审稿 → **润色**（按意见改稿）。撰写与润色共用 `WritingSession`，但 UI / injectable / API 入口分离（`/api/writing` vs `/api/polish`）。
+推荐顺序为文献 → 选题 → 实验 → 撰写 → 图表 → 审稿 → 润色。总览可随时打开。撰写与润色共用 `WritingSession` 和稿件历史，分别由 `/api/writing` 与 `/api/polish` 处理，作者决定是否采纳每一项修改。
 
-## “完美可用”定义（完成标准）
+## 实现和验收
 
-- [x] 每个模块有步骤、UI 必备、skill、验收勾选  
-- [x] 跨模块 TypeScript 契约  
-- [x] 可直接粘贴的 injectable prompts  
-- [x] 证据纪律 / 门禁 / 致命缺陷 / 五维 / HITL 成文  
-- [x] 六库各自“吸收什么 / 不搬什么”写清  
-- [ ] 运行时代码 100% 接好（随模块实现；文献·Idea·实验·撰写·润色已接线）  
+- [交接类型](schemas/handoff.ts)由[前端类型入口](../../src/frontend/lib/research-contracts.ts)直接导出。新增字段时保持旧存档可读，并检查备份和恢复是否保留该字段。
+- 七个生成模块按任务组合 `injectable/`、`shared/` 和已有技能中的相关章节。Markdown 在服务端构建时载入，修改后需重新构建。检查[模块规则测试](../../src/frontend/__tests__/lib/research-procedures.test.ts)和[生产接口测试](../../src/frontend/scripts/check-research.cjs)。
+- [总览](../../src/frontend/lib/overview-types.ts)只聚合当前会话材料。新增或修改交接条件时检查[跨模块场景](../../src/frontend/__tests__/research-study.test.ts)和[浏览器回归](../../src/frontend/__tests__/playwright-test/tests/workspace.spec.ts)。
+- 模块说明中的设计目标和操作建议需结合实际实现阅读。模型生成、来源匹配和程序检查均不能替代作者核对原文、数据与投稿要求。
 
-## 与主文档关系
-
-`docs/research-skills-distillation.md` 是入口索引；**细节以本目录为准**。
+更多背景见[研究技能来源索引](../research-skills-distillation.md)。

@@ -9,7 +9,8 @@ required attribution are recorded in
 
 - Upstream: [HKUSTDial/Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills)
 - Live procedures: `src/backend/plugins/phd-research/skills/`
-- Wired silently into chat detect, canvas modes, literature review, drafting, and selection actions
+- Chat and canvas actions use the [FastAPI catalog](../src/backend/research_catalog.py). Seven research modules use [task-specific sections](../src/frontend/lib/server/research-procedures.ts) bundled on the server. Rebuild the frontend after editing the Markdown sources.
+- The [research task map](../src/frontend/lib/research-workflow.ts) covers 13 operations. The overview derives its findings from current records without a model call.
 - Do not surface skill names in the product UI
 - License map: `src/backend/plugins/phd-research/skills/ATTRIBUTION.md`
 
@@ -21,6 +22,10 @@ required attribution are recorded in
 - Drafting canvas "Peer-review draft" and selection "Ask Supervisor" use this pipeline
 
 ## Research-method references
+
+The [research methods guide](research-methods.md) links each stage to papers,
+engineering articles and implementation limits. The [example study](research-checks.md)
+uses synthetic observations and fixed model responses.
 
 The following projects inform the distill specifications but are not runtime
 integrations: nature-skills, AI-Research-SKILLs, Auto-Empirical-Research-Skills,
