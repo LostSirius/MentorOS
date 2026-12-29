@@ -1,0 +1,1007 @@
+{
+  "format": "mentoros-research-archive",
+  "version": 1,
+  "title": "合成示例 · 检索记录与证据核对",
+  "savedAt": "2026-12-29T23:31:32.927Z",
+  "activeModule": "overview",
+  "snapshot": {
+    "literatureReview": {
+      "version": 1,
+      "createdAt": "2026-12-29T23:31:26.640Z",
+      "acceptedAt": "2026-12-29T23:31:27.009Z",
+      "locale": "zh",
+      "topic": "Reporting literature searches with PRISMA-S",
+      "researchQuestions": [
+        {
+          "id": "RQ1",
+          "text": "What reporting task does the checklist address?",
+          "locked": true
+        },
+        {
+          "id": "RQ2",
+          "text": "Does this abstract compare two logging tools?",
+          "locked": true
+        }
+      ],
+      "gates": [
+        {
+          "id": "G1",
+          "severity": "INFO",
+          "message": "已按检索记录生成参考文献。排除元数据冲突记录 0 条，缺少作者 0 条。链接可访问性需人工复核。"
+        },
+        {
+          "id": "G3.Angle",
+          "severity": "CLEAR",
+          "message": "已锁定研究问题并逐条提供带引用的回答。"
+        },
+        {
+          "id": "G3.Coverage",
+          "severity": "WARN",
+          "message": "纳入 1 篇文献，1 篇提供摘要。请复核研究方向覆盖情况。"
+        },
+        {
+          "id": "G3.Citation",
+          "severity": "INFO",
+          "message": "引用编号与入选文献对应。请逐句核实原意。"
+        },
+        {
+          "id": "G3.Taxonomy",
+          "severity": "WARN",
+          "message": "主题分组不完整或存在交叉，请人工核对。"
+        },
+        {
+          "id": "G3.Calibration",
+          "severity": "INFO",
+          "message": "L2 摘要仅支持方向性判断，L3 书目信息仅用于定位文献。"
+        },
+        {
+          "id": "G3.Weaving",
+          "severity": "INFO",
+          "message": "部分主题缺少同句交叉引用，请补充对比。"
+        }
+      ],
+      "papers": [
+        {
+          "id": "P1",
+          "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+          "authors": [
+            "Melissa L. Rethlefsen",
+            "Shona Kirtley"
+          ],
+          "year": 2021,
+          "summary": "Guidance for reporting literature searches [P1].",
+          "abstract": "Fixture paraphrase. PRISMA-S provides a checklist to help authors describe the searches performed during systematic reviews.",
+          "evidenceLevel": "L2",
+          "url": "https://doi.org/10.1186/s13643-020-01542-z",
+          "published": "2021",
+          "relevance": 1,
+          "code": null,
+          "venue": "",
+          "sources": [
+            "semantic-scholar"
+          ],
+          "brief": "Guidance for reporting literature searches [P1].",
+          "datasets": [],
+          "results": []
+        }
+      ],
+      "review": {
+        "abstract": "PRISMA-S addresses search reporting [P1].",
+        "sections": [
+          {
+            "heading": "Search documentation",
+            "content": "The checklist guides authors describing their searches [P1]."
+          }
+        ],
+        "gaps": [
+          "The supplied abstract does not compare logging formats [P1]."
+        ],
+        "futureDirections": [],
+        "answersToRQs": [
+          {
+            "questionId": "RQ1",
+            "answer": "It addresses reporting of literature searches [P1]."
+          },
+          {
+            "questionId": "RQ2",
+            "answer": "A comparison of logging tools is absent from the supplied abstract [P1]."
+          }
+        ]
+      },
+      "lineage": {
+        "narrative": "纳入 1 篇文献，1 篇提供摘要。",
+        "threads": []
+      },
+      "timeline": [
+        {
+          "year": 2021,
+          "method": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+          "paperId": "P1",
+          "contribution": "Guidance for reporting literature searches [P1]."
+        }
+      ],
+      "references": [
+        "[P1] Melissa L. Rethlefsen, Shona Kirtley. PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews. 2021. https://doi.org/10.1186/s13643-020-01542-z"
+      ],
+      "poster": {
+        "title": "文献综述：Reporting literature searches with PRISMA-S",
+        "subtitle": "纳入 1 篇文献，1 篇提供摘要。",
+        "problem": "PRISMA-S addresses search reporting [P1].",
+        "methodEvolution": [
+          "2021 · PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews [P1]"
+        ],
+        "keyFindings": [],
+        "takeaway": "[未确认：未从检索结果中获得可引用的回答]"
+      },
+      "quality": {
+        "topicRelevanceEstimate": 1,
+        "codeCoverage": 0,
+        "limitations": [
+          "检索结果仅含摘要或元数据。请打开原文，逐项核对结论、方法和数值。"
+        ]
+      },
+      "evidence": {
+        "retrievedAt": "2026-12-29T23:31:26.625Z",
+        "source": "Semantic Scholar",
+        "searches": [
+          {
+            "source": "Semantic Scholar",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 1,
+            "status": "ok"
+          },
+          {
+            "source": "OpenAlex",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "Crossref",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "Europe PMC",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "PubMed",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "DOAJ",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "DBLP",
+            "query": "Reporting literature searches with PRISMA-S",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "arXiv",
+            "query": "all:\"Reporting literature searches with PRISMA-S\"",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "Semantic Scholar",
+            "query": "Reporting literature searches with PRISMA-S limitations",
+            "count": 1,
+            "status": "ok"
+          },
+          {
+            "source": "OpenAlex",
+            "query": "Reporting literature searches with PRISMA-S deployment",
+            "count": 0,
+            "status": "ok"
+          },
+          {
+            "source": "Crossref",
+            "query": "Reporting literature searches with PRISMA-S evaluation methods",
+            "count": 0,
+            "status": "ok"
+          }
+        ],
+        "papers": [
+          {
+            "id": "P1",
+            "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+            "authors": [
+              "Melissa L. Rethlefsen",
+              "Shona Kirtley"
+            ],
+            "year": 2021,
+            "summary": "Fixture paraphrase. PRISMA-S provides a checklist to help authors describe the searches performed during systematic reviews.",
+            "abstract": "Fixture paraphrase. PRISMA-S provides a checklist to help authors describe the searches performed during systematic reviews.",
+            "evidenceLevel": "L2",
+            "url": "https://doi.org/10.1186/s13643-020-01542-z",
+            "published": "2021",
+            "relevance": 1,
+            "code": null,
+            "venue": "",
+            "sources": [
+              "semantic-scholar"
+            ]
+          }
+        ],
+        "stats": {
+          "selected": 1,
+          "poolSize": 1,
+          "requested": 18
+        }
+      },
+      "domains": [],
+      "queryPlan": {
+        "phrases": [
+          "Reporting literature searches with PRISMA-S"
+        ],
+        "primaryEn": "Reporting literature searches with PRISMA-S",
+        "backgroundZh": "General AI / ML (no fine-grained domain hit)",
+        "backgroundEn": "Artificial Intelligence / Machine Learning"
+      }
+    },
+    "ideaCandidates": [
+      {
+        "id": "Imy9cbajs",
+        "title": "Structured search logs",
+        "oneLiner": "Compare recorded fields in a structured search log and a free-text note.",
+        "paperType": "other",
+        "inspiration": "文字导入",
+        "notes": "Structured search logs\nCompare recorded fields in a structured search log and a free-text note.",
+        "source": "text"
+      }
+    ],
+    "ideaCard": {
+      "version": 1,
+      "candidateId": "Imy9cbajs",
+      "sourceLiteratureId": "2026-12-29T23:31:26.640Z",
+      "title": "Structured search logs",
+      "oneLiner": "Compare recorded fields in a structured search log and a free-text note.",
+      "paperType": "other",
+      "researchQuestions": [
+        {
+          "id": "RQ1",
+          "text": "Does a template capture more fields on a matched task?"
+        }
+      ],
+      "hypotheses": [
+        "[RQ1] A template captures more fields.　对照：Free-text note　观测指标：Number of recorded fields　反证条件：The template records the same number of fields or fewer."
+      ],
+      "scores": {
+        "higher": {
+          "score": 4,
+          "rationale": "Predefined fields may help completeness."
+        },
+        "faster": {
+          "score": 2,
+          "rationale": "Manual entry may take more time."
+        },
+        "stronger": {
+          "score": 3,
+          "rationale": "Prompting may reduce omissions."
+        },
+        "cheaper": {
+          "score": 3,
+          "rationale": "Both formats use plain text."
+        },
+        "broader": {
+          "score": 2,
+          "rationale": "The fixture only covers one task."
+        }
+      },
+      "fatalFlaws": [],
+      "verdict": "accept_with_revisions",
+      "locale": "zh",
+      "createdAt": "2026-12-29T23:31:27.426Z",
+      "gates": [
+        {
+          "id": "clear",
+          "severity": "CLEAR",
+          "message": "门禁通过"
+        }
+      ],
+      "handoff": {
+        "confirmedAt": "2026-12-29T23:31:27.758Z",
+        "forced": false
+      }
+    },
+    "experimentRecord": {
+      "version": 1,
+      "status": "interpreted",
+      "hypotheses": [
+        "A template captures more fields."
+      ],
+      "baselines": [
+        {
+          "name": "Note",
+          "why": "Current manual log"
+        }
+      ],
+      "datasets": [
+        "Synthetic search task"
+      ],
+      "metrics": [
+        "Recorded fields"
+      ],
+      "ablations": [
+        "Remove field labels"
+      ],
+      "robustnessChecks": [
+        "Repeat on another task"
+      ],
+      "failureCriteria": "The field count does not increase.",
+      "expectedArtifacts": [
+        "fields.csv"
+      ],
+      "locale": "zh",
+      "gates": [
+        {
+          "id": "unverified-baseline",
+          "severity": "WARN",
+          "message": "请核实基线选择理由和证据层级"
+        },
+        {
+          "id": "weak-baseline-risk",
+          "severity": "WARN",
+          "message": "未明确标注强基线/SOTA 候选（假基线风险）",
+          "fixHint": "在 baselines 中加入当年强基线并标注证据层级"
+        }
+      ],
+      "createdAt": "2026-12-29T23:31:28.185Z",
+      "ideaId": "Imy9cbajs",
+      "ideaConfirmedAt": "2026-12-29T23:31:27.758Z",
+      "ideaTitle": "Structured search logs",
+      "checklist": [
+        "列出可比的强基线，核实来源和选择理由",
+        "确定数据版本、划分和调参流程，避免测试集泄漏",
+        "预先指定主指标、分析单位、失败判据及探索性比较",
+        "记录代码版本、命令、环境、硬件和耗时",
+        "记录随机种子、独立重复次数及失败运行",
+        "说明变异来源和不确定性计算方法，区分标准差、标准误和置信区间"
+      ],
+      "computePlan": "Count fields locally",
+      "updatedAt": "2026-12-29T23:31:28.622Z",
+      "resultTables": [
+        "format,fields\nNote,4\nTemplate,6"
+      ],
+      "runLogs": [],
+      "interpretation": {
+        "hypothesisOutcomes": [
+          {
+            "hypothesis": "A template captures more fields.",
+            "outcome": "support",
+            "note": "The template captured more fields on this task.",
+            "evidence": [
+              {
+                "source": "table:1",
+                "quote": "Note,4\nTemplate,6"
+              }
+            ]
+          }
+        ],
+        "claimChecks": [
+          {
+            "claim": "The template captured more fields on this task.",
+            "verdict": "ALIGNED",
+            "evidence": [
+              {
+                "source": "table:1",
+                "quote": "Note,4\nTemplate,6"
+              }
+            ]
+          }
+        ],
+        "risks": [
+          "One synthetic task cannot establish generality."
+        ],
+        "summary": "Limited to this synthetic example."
+      }
+    },
+    "writing": {
+      "version": 1,
+      "current": {
+        "version": 1,
+        "mode": "polish",
+        "section": "results",
+        "content": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. This observation applies only to the task shown.",
+        "sources": [
+          {
+            "id": "P1",
+            "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+            "url": "https://doi.org/10.1186/s13643-020-01542-z",
+            "authors": [
+              "Melissa L. Rethlefsen",
+              "Shona Kirtley"
+            ],
+            "year": 2021,
+            "level": "L2"
+          }
+        ],
+        "experimentCreatedAt": "2026-12-29T23:31:28.185Z",
+        "evidenceMap": [
+          {
+            "id": "E1",
+            "source": "P1",
+            "level": "L2",
+            "supports": "Scope of the checklist",
+            "cannotSupport": "Field counts"
+          },
+          {
+            "id": "E2",
+            "source": "table:1",
+            "level": "L1",
+            "supports": "Counts on the synthetic task",
+            "cannotSupport": "General performance",
+            "quote": "Note,4\nTemplate,6"
+          }
+        ],
+        "pendingSemanticDiffs": [
+          {
+            "start": 125,
+            "before": "The observation is limited to this task.",
+            "after": "This observation applies only to the task shown.",
+            "reason": "Clarify the boundary of the example.",
+            "accepted": true
+          }
+        ],
+        "reviewResponses": [],
+        "publicationMode": "draft",
+        "styleTier": "academic",
+        "wordLimit": null,
+        "locale": "zh",
+        "createdAt": "2026-12-29T23:31:29.344Z",
+        "gates": [
+          {
+            "id": "clear",
+            "severity": "CLEAR",
+            "message": "本次检查未发现阻断项。"
+          }
+        ],
+        "polishBase": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task."
+      },
+      "history": [
+        {
+          "id": "wv_my9cbds0_5omy",
+          "label": "polish · 07:31:31",
+          "createdAt": "2026-12-29T23:31:31.584Z",
+          "bundle": {
+            "version": 1,
+            "mode": "polish",
+            "section": "results",
+            "content": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task.",
+            "sources": [
+              {
+                "id": "P1",
+                "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+                "url": "https://doi.org/10.1186/s13643-020-01542-z",
+                "authors": [
+                  "Melissa L. Rethlefsen",
+                  "Shona Kirtley"
+                ],
+                "year": 2021,
+                "level": "L2"
+              }
+            ],
+            "experimentCreatedAt": "2026-12-29T23:31:28.185Z",
+            "evidenceMap": [
+              {
+                "id": "E1",
+                "source": "P1",
+                "level": "L2",
+                "supports": "Scope of the checklist",
+                "cannotSupport": "Field counts"
+              },
+              {
+                "id": "E2",
+                "source": "table:1",
+                "level": "L1",
+                "supports": "Counts on the synthetic task",
+                "cannotSupport": "General performance",
+                "quote": "Note,4\nTemplate,6"
+              }
+            ],
+            "pendingSemanticDiffs": [
+              {
+                "start": 125,
+                "before": "The observation is limited to this task.",
+                "after": "This observation applies only to the task shown.",
+                "reason": "Clarify the boundary of the example."
+              }
+            ],
+            "reviewResponses": [],
+            "publicationMode": "draft",
+            "styleTier": "academic",
+            "wordLimit": null,
+            "locale": "zh",
+            "createdAt": "2026-12-29T23:31:29.344Z",
+            "gates": [
+              {
+                "id": "g7-pending-diff",
+                "severity": "WARN",
+                "message": "存在未确认的语义改动（G7）",
+                "fixHint": "逐条接受或拒绝后再定稿"
+              }
+            ],
+            "polishBase": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task."
+          }
+        },
+        {
+          "id": "wv_my9cbc28_7p9v",
+          "label": "draft_section · 07:31:29",
+          "createdAt": "2026-12-29T23:31:29.360Z",
+          "bundle": {
+            "version": 1,
+            "mode": "draft_section",
+            "section": "results",
+            "content": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task.",
+            "sources": [
+              {
+                "id": "P1",
+                "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+                "url": "https://doi.org/10.1186/s13643-020-01542-z",
+                "authors": [
+                  "Melissa L. Rethlefsen",
+                  "Shona Kirtley"
+                ],
+                "year": 2021,
+                "level": "L2"
+              }
+            ],
+            "experimentCreatedAt": "2026-12-29T23:31:28.185Z",
+            "evidenceMap": [
+              {
+                "id": "E1",
+                "source": "P1",
+                "level": "L2",
+                "supports": "Scope of the checklist",
+                "cannotSupport": "Field counts"
+              },
+              {
+                "id": "E2",
+                "source": "table:1",
+                "level": "L1",
+                "supports": "Counts on the synthetic task",
+                "cannotSupport": "General performance",
+                "quote": "Note,4\nTemplate,6"
+              }
+            ],
+            "pendingSemanticDiffs": [],
+            "reviewResponses": [],
+            "publicationMode": "draft",
+            "styleTier": "academic",
+            "wordLimit": null,
+            "locale": "zh",
+            "createdAt": "2026-12-29T23:31:29.344Z",
+            "gates": [
+              {
+                "id": "clear",
+                "severity": "CLEAR",
+                "message": "本次检查未发现阻断项。"
+              }
+            ]
+          }
+        }
+      ],
+      "comments": []
+    },
+    "figures": {
+      "version": 1,
+      "figures": [
+        {
+          "version": 1,
+          "id": "fig_my9cbco4_lf6o",
+          "type": "experimental_results",
+          "claim": "Recorded fields on the same synthetic search task.",
+          "layoutNotes": "Compare counts on the same scale.",
+          "captionDraft": "Fields recorded on the synthetic search task.",
+          "deliverable": "render",
+          "dataPayload": "format,fields\nNote,4\nTemplate,6",
+          "experimentTable": {
+            "createdAt": "2026-12-29T23:31:28.185Z",
+            "index": 1
+          },
+          "chartSpec": {
+            "chartType": "bar",
+            "xKey": "format",
+            "xLabel": "format",
+            "yLabel": "fields",
+            "series": [
+              {
+                "key": "fields",
+                "label": "fields"
+              }
+            ],
+            "rows": [
+              {
+                "format": "Note",
+                "fields": 4
+              },
+              {
+                "format": "Template",
+                "fields": 6
+              }
+            ]
+          },
+          "qcSuggestions": {
+            "vectorExport": false,
+            "minFont8pt": false,
+            "colorBlindSafe": false,
+            "colorCountLe6": false,
+            "captionFindingFirst": false,
+            "axesNamed": false,
+            "panelLetters": false,
+            "statsAnnotated": false
+          },
+          "qc": {
+            "vectorExport": false,
+            "minFont8pt": false,
+            "colorBlindSafe": false,
+            "colorCountLe6": false,
+            "captionFindingFirst": false,
+            "axesNamed": false,
+            "panelLetters": false,
+            "statsAnnotated": false
+          },
+          "locale": "zh",
+          "createdAt": "2026-12-29T23:31:30.148Z",
+          "gates": [
+            {
+              "id": "qc-incomplete",
+              "severity": "WARN",
+              "message": "作者已核对 0 / 8 项，请逐项确认后再定稿。"
+            }
+          ]
+        }
+      ],
+      "activeId": "fig_my9cbco4_lf6o"
+    },
+    "review": {
+      "version": 1,
+      "current": {
+        "checklist": [
+          {
+            "id": "C1",
+            "severity": "INFO",
+            "detail": "Keep the scope limitation visible.",
+            "dimension": "macro_logic",
+            "quote": "The observation is limited to this task."
+          }
+        ],
+        "perspectives": [
+          {
+            "name": "Methods",
+            "strengths": [],
+            "weaknesses": [],
+            "questions": [
+              "How were fields counted?"
+            ]
+          },
+          {
+            "name": "Evidence",
+            "strengths": [],
+            "weaknesses": [],
+            "questions": [
+              "Can the table be shared?"
+            ]
+          },
+          {
+            "name": "Scope",
+            "strengths": [],
+            "weaknesses": [],
+            "questions": [
+              "Is the task representative?"
+            ]
+          }
+        ],
+        "dimensionScores": {
+          "macro_logic": 8,
+          "writing_detail": 7,
+          "grammar": 8
+        },
+        "responseOutline": [],
+        "rankedWeaknesses": [
+          "Explain how the task was constructed."
+        ],
+        "version": 1,
+        "locale": "zh",
+        "coverage": {
+          "total": 165,
+          "reviewed": 165,
+          "truncated": false
+        },
+        "manuscriptId": "dd7965cf-5478-50e9-a0f0-e516d680de93",
+        "manuscriptExcerpt": "PRISMA-S addresses search reporting [P1]. In this synthetic example, the template captured 6 fields and the note captured 4. The observation is limited to this task.",
+        "sources": [
+          {
+            "id": "P1",
+            "title": "PRISMA-S: an extension to the PRISMA Statement for Reporting Literature Searches in Systematic Reviews",
+            "url": "https://doi.org/10.1186/s13643-020-01542-z",
+            "authors": [
+              "Melissa L. Rethlefsen",
+              "Shona Kirtley"
+            ],
+            "year": 2021,
+            "level": "L2"
+          }
+        ],
+        "gates": [
+          {
+            "id": "g6-scores",
+            "severity": "WARN",
+            "message": "LaTeX 格式、图表质量尚未评分，请人工核查。"
+          },
+          {
+            "id": "g6-perspectives",
+            "severity": "WARN",
+            "message": "请补充至少两个不同的评审视角，并检查反方意见。"
+          },
+          {
+            "id": "g6-summary",
+            "severity": "WARN",
+            "message": "总分或倾向缺失，或给分与严重问题冲突。"
+          }
+        ],
+        "createdAt": "2026-12-29T23:31:30.877Z",
+        "readiness": "yellow"
+      },
+      "history": []
+    },
+    "overview": {
+      "version": 1,
+      "modules": {
+        "literature": {
+          "status": "partial",
+          "packetId": "2026-12-29T23:31:26.640Z"
+        },
+        "idea": {
+          "status": "ready",
+          "cardId": "Imy9cbajs"
+        },
+        "experiment": {
+          "status": "partial",
+          "recordId": "2026-12-29T23:31:28.185Z"
+        },
+        "writing": {
+          "status": "partial"
+        },
+        "figures": {
+          "status": "partial"
+        },
+        "review": {
+          "status": "blocked"
+        },
+        "polish": {
+          "status": "ready"
+        },
+        "overview": {
+          "status": "blocked"
+        }
+      },
+      "passport": [
+        {
+          "id": "lit",
+          "kind": "LiteraturePacket",
+          "title": "Reporting literature searches with PRISMA-S",
+          "createdAt": "2026-12-29T23:31:26.640Z",
+          "moduleId": "literature",
+          "gateSummary": "WARN"
+        },
+        {
+          "id": "idea",
+          "kind": "IdeaCard",
+          "title": "Structured search logs",
+          "createdAt": "2026-12-29T23:31:27.426Z",
+          "moduleId": "idea",
+          "gateSummary": "CLEAR"
+        },
+        {
+          "id": "exp",
+          "kind": "ExperimentRecord",
+          "createdAt": "2026-12-29T23:31:28.185Z",
+          "title": "实验记录与结果",
+          "moduleId": "experiment",
+          "gateSummary": "WARN"
+        },
+        {
+          "id": "writing",
+          "kind": "WritingBundle",
+          "createdAt": "2026-12-29T23:31:29.344Z",
+          "title": "当前稿件",
+          "moduleId": "writing",
+          "gateSummary": "WARN"
+        },
+        {
+          "id": "figures",
+          "kind": "FigureSet",
+          "title": "图表 × 1",
+          "createdAt": "2026-12-29T23:31:30.148Z",
+          "moduleId": "figures",
+          "gateSummary": "WARN"
+        },
+        {
+          "id": "review",
+          "kind": "ReviewReport",
+          "createdAt": "2026-12-29T23:31:30.877Z",
+          "title": "旧版或其他稿件的审稿报告",
+          "moduleId": "review",
+          "gateSummary": "BLOCK"
+        },
+        {
+          "id": "polish",
+          "kind": "PolishBundle",
+          "createdAt": "2026-12-29T23:31:29.344Z",
+          "title": "作者已采纳修改",
+          "moduleId": "polish",
+          "gateSummary": "CLEAR"
+        }
+      ],
+      "scores": [
+        {
+          "id": "lit-rel",
+          "label": "文献相关度估计",
+          "value": "100%",
+          "moduleId": "literature"
+        },
+        {
+          "id": "lit-code",
+          "label": "含代码仓库链接的文献占比",
+          "value": "0%",
+          "moduleId": "literature"
+        },
+        {
+          "id": "idea-higher",
+          "label": "效果",
+          "value": "4/5",
+          "moduleId": "idea"
+        },
+        {
+          "id": "idea-faster",
+          "label": "速度",
+          "value": "2/5",
+          "moduleId": "idea"
+        },
+        {
+          "id": "idea-stronger",
+          "label": "稳健性",
+          "value": "3/5",
+          "moduleId": "idea"
+        },
+        {
+          "id": "idea-cheaper",
+          "label": "成本",
+          "value": "3/5",
+          "moduleId": "idea"
+        },
+        {
+          "id": "idea-broader",
+          "label": "适用范围",
+          "value": "2/5",
+          "moduleId": "idea"
+        },
+        {
+          "id": "idea-avg",
+          "label": "选题五维均分",
+          "value": "2.8/5",
+          "moduleId": "idea"
+        }
+      ],
+      "gaps": [
+        {
+          "id": "review-gate-review-stale",
+          "moduleId": "review",
+          "cta": "review",
+          "severity": "BLOCK",
+          "message": "这份评审与当前稿件或证据不匹配，请重新审稿。"
+        },
+        {
+          "id": "literature-gate-G3.Coverage",
+          "moduleId": "literature",
+          "cta": "literature",
+          "severity": "WARN",
+          "message": "纳入 1 篇文献，1 篇提供摘要。请复核研究方向覆盖情况。"
+        },
+        {
+          "id": "literature-gate-G3.Taxonomy",
+          "moduleId": "literature",
+          "cta": "literature",
+          "severity": "WARN",
+          "message": "主题分组不完整或存在交叉，请人工核对。"
+        },
+        {
+          "id": "experiment-gate-unverified-baseline",
+          "moduleId": "experiment",
+          "cta": "experiment",
+          "severity": "WARN",
+          "message": "请核实基线选择理由和证据层级"
+        },
+        {
+          "id": "experiment-gate-weak-baseline-risk",
+          "moduleId": "experiment",
+          "cta": "experiment",
+          "severity": "WARN",
+          "message": "未明确标注强基线/SOTA 候选（假基线风险）"
+        },
+        {
+          "id": "gap-final",
+          "moduleId": "writing",
+          "cta": "writing",
+          "severity": "WARN",
+          "message": "当前为草稿。请切换到定稿模式核对正文。"
+        },
+        {
+          "id": "figures-1-gate-qc-incomplete",
+          "moduleId": "figures",
+          "cta": "figures",
+          "severity": "WARN",
+          "message": "图 1 · 作者已核对 0 / 8 项，请逐项确认后再定稿。"
+        },
+        {
+          "id": "review-gate-g6-scores",
+          "moduleId": "review",
+          "cta": "review",
+          "severity": "WARN",
+          "message": "LaTeX 格式、图表质量尚未评分，请人工核查。"
+        },
+        {
+          "id": "review-gate-g6-perspectives",
+          "moduleId": "review",
+          "cta": "review",
+          "severity": "WARN",
+          "message": "请补充至少两个不同的评审视角，并检查反方意见。"
+        },
+        {
+          "id": "review-gate-g6-summary",
+          "moduleId": "review",
+          "cta": "review",
+          "severity": "WARN",
+          "message": "总分或倾向缺失，或给分与严重问题冲突。"
+        }
+      ],
+      "readiness": "red",
+      "nextActions": [
+        {
+          "moduleId": "review",
+          "label": "这份评审与当前稿件或证据不匹配，请重新审稿。"
+        },
+        {
+          "moduleId": "literature",
+          "label": "纳入 1 篇文献，1 篇提供摘要。请复核研究方向覆盖情况。"
+        },
+        {
+          "moduleId": "experiment",
+          "label": "请核实基线选择理由和证据层级"
+        }
+      ],
+      "locale": "zh",
+      "notes": "演示存档 · 请勿作为实证结果或正式书目引用。\n主题为检索过程的报告规范。PRISMA-S 的 DOI 真实可查，作者仅列两名，摘要为示例概述。检索记录、对照任务、数据、模型反馈和作者确认均为模拟。\n建议从撰写模块打开正文引用，再到实验和图表核对 Note 4、Template 6。润色后旧审稿失效，因此总览保留了一项阻断。\n原文 https://doi.org/10.1186/s13643-020-01542-z\n复现 https://github.com/LostSirius/MentorOS/blob/main/docs/research-checks.md",
+      "updatedAt": "2026-12-29T23:31:30.877Z"
+    },
+    "inputs": {
+      "literatureTopic": "Reporting literature searches with PRISMA-S",
+      "literatureQuestions": [
+        "What reporting task does the checklist address?",
+        "Does this abstract compare two logging tools?"
+      ],
+      "literatureLocked": true,
+      "ideaSeed": "Structured search logs\nCompare recorded fields in a structured search log and a free-text note.",
+      "experimentIdea": "Structured search logs\nCompare recorded fields in a structured search log and a free-text note.\nRQ: Does a template capture more fields on a matched task?\nH: [RQ1] A template captures more fields.　对照：Free-text note　观测指标：Number of recorded fields　反证条件：The template records the same number of fields or fewer.",
+      "writingMaterials": "Report only the supplied synthetic task.",
+      "writingMode": "draft_section",
+      "writingSection": "results",
+      "figureType": "experimental_results",
+      "figureDeliverable": "render",
+      "figureClaim": "",
+      "figureData": "",
+      "figureTable": null
+    }
+  }
+}

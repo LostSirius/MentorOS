@@ -34,6 +34,8 @@
 2. 在 **文献** 输入“多模态检索增强生成”，将纳入篇数设为 12，查看中英文关键词。展开研究问题，调整并锁定其中两到三个。
 3. 切到 **总览** 查看尚缺的研究材料，再回到 **文献**。输入的主题会保留。点 **保存** 创建存档，之后可按需开启自动保存。需要生成综述时，再配置模型并启动调研。
 
+**无需密钥即可查看完整示例。** 在 **设置 → 备份 → 选择备份文件** 中选取仓库内的 [`docs/examples/mentoros-demo.json`](docs/examples/mentoros-demo.json)，点 **恢复为副本**。从存档栏打开副本，按[三步核对示例](docs/research-checks.md#demo)查看正文引用、原表和改稿后的审稿提示。示例数据和作者确认均为模拟。
+
 > [!IMPORTANT]
 > 研究者需要自行核对原文、数据与引用。MentorOS 原创部分采用 [PolyForm Noncommercial 1.0.0](LICENSE)，限非商业使用。第三方组件沿用[各自的许可](docs/THIRD_PARTY_NOTICES.md)。
 
@@ -321,6 +323,8 @@ npm run dev             # http://localhost:3000
 **MentorOS** is a local research workbench for tracking a claim back to its paper, original table or log. Seven research modules use task-specific instructions. The overview checks the current records locally. Authors decide which conclusions and edits to accept and when to submit.
 
 See the [research methods and citations](docs/research-methods.md) and the [reproducible example](docs/research-checks.md). External searches send queries to scholarly indexes. Model requests can include notes, excerpts and research data. Check the selected service before using unpublished material.
+
+**Try the eight modules without a model key.** In **Settings → Backup → Choose backup file**, select [`docs/examples/mentoros-demo.json`](docs/examples/mentoros-demo.json) and choose **Restore as a copy**. Open the copy from the archive sidebar. Trace the citation to its paper, compare the chart with its source table and check why the edited draft needs a new review. The example uses synthetic data and simulated author decisions.
 
 ```text
 literature → idea → experiment → writing → figures → review → polish → overview

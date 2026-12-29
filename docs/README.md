@@ -4,6 +4,8 @@ Committed with the project:
 
 | Document | Purpose |
 | --- | --- |
+| [Research methods and citations](research-methods.md) | Papers, engineering notes and limits of each module |
+| [Reproducible example](research-checks.md) | Import the [synthetic study](examples/mentoros-demo.json) or run the offline checks |
 | [distill/README.md](./distill/README.md) | Executable distill package (module source of truth) |
 | [research-skills-distillation.md](./research-skills-distillation.md) | Distill entry index |
 | [github-submission-checklist.md](./github-submission-checklist.md) | What to push to GitHub |

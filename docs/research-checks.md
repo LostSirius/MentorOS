@@ -6,6 +6,17 @@
 
 > **English.** After installing dependencies, run the Jest scenario below for the entire workflow, or the [browser check](#browser) against a production build. Both use synthetic data and fixed model responses. The expected final state is red because the manuscript changed after review. No model credentials are needed.
 
+<a id="demo"></a>
+## 在工作台打开示例
+
+按[快速开始](../README.md#快速开始)启动工作台，保存正在编辑的内容。进入 **设置 → 备份 → 选择备份文件**，选择仓库内的 [`docs/examples/mentoros-demo.json`](examples/mentoros-demo.json)。核对名称为“合成示例 · 检索记录与证据核对”后，点 **恢复为副本**。关闭设置，从存档栏打开新增副本。
+
+1. **撰写**　展开“正文引用”，核对 `[P1]` 的 DOI。它对应 Rethlefsen 等（2021）的 [PRISMA-S](https://doi.org/10.1186/s13643-020-01542-z)，用于说明检索报告的范围。
+2. **图表**　展开柱状图下的“查看绘图数据”。自由笔记 `Note` 和模板 `Template` 分别记录 4 和 6 个字段，可以回到“实验”核对 `table:1` 的两行输入。
+3. **总览**　点开首项审稿提醒。润色时已经采纳一项修改，旧评审对应的还是上一版正文，因此需要重新审稿。
+
+查看存档无需模型密钥。重新检索、生成和打开外部链接会访问相应服务。示例由工作台备份功能导出，使用[测试材料](../src/frontend/__tests__/fixtures/research-study.json)和固定响应。作者信息经过简化，摘要为自写概述。检索、实验、反馈及确认记录均为模拟，请勿作为实证结果或正式书目使用。
+
 ## 先跑一次，不用密钥
 
 在仓库根目录执行。首次安装从 npm 获取依赖。测试使用本地固定响应，不请求外部模型或学术服务。

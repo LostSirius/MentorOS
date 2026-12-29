@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import {
   MissingArchiveImage,
   exportArchiveBackup,
@@ -12,6 +14,7 @@ import {
   toFigureImageIdbRef
 } from "@/lib/figure-image-store"
 import { emptyFigureSpec } from "@/lib/figure-types"
+import { buildOverviewState } from "@/lib/overview-types"
 import {
   ARCHIVE_ACTIVE_KEY,
   ARCHIVE_STORAGE_KEY,
@@ -20,6 +23,7 @@ import {
   getArchive,
   listArchives
 } from "@/lib/research-archive"
+import study from "../fixtures/research-study.json"
 
 jest.mock("@/lib/figure-image-store", () => ({
   ...jest.requireActual("@/lib/figure-image-store"),
@@ -77,6 +81,43 @@ beforeEach(() => {
   jest.mocked(deleteFigureImages).mockReset().mockResolvedValue()
 })
 afterEach(() => jest.restoreAllMocks())
+
+it("restores the documented example and recomputes the review warning", async () => {
+  const file = resolve(__dirname, "../../../../docs/examples/mentoros-demo.json")
+  const backup = parseArchiveBackup(readFileSync(file, "utf8"))
+  const copy = await restoreArchiveCopy(backup, "Demo")
+  const snapshot = getArchive(copy.id)!.snapshot
+  expect(snapshot).toEqual(backup.snapshot)
+  expect(snapshot.overview?.notes).toContain("模拟")
+  expect(snapshot.literatureReview?.papers[0].url).toBe(study.paper.url)
+  expect(snapshot.writing?.current?.sources?.[0].url).toBe(study.paper.url)
+  expect(snapshot.writing?.current?.content).toBe(study.polish.content)
+  expect(snapshot.experimentRecord?.resultTables?.[0]).toBe(study.csv)
+  expect(snapshot.figures?.figures[0].chartSpec?.rows).toEqual([
+    { format: "Note", fields: 4 },
+    { format: "Template", fields: 6 }
+  ])
+
+  // Recompute from the materials. A cached overview could hide an obsolete
+  // source reference, a missing module or a changed manuscript binding.
+  const current = buildOverviewState({
+    inputs: snapshot.inputs,
+    literatureReview: snapshot.literatureReview,
+    ideaCard: snapshot.ideaCard,
+    ideaCandidatesCount: snapshot.ideaCandidates.length,
+    experimentRecord: snapshot.experimentRecord,
+    writingSession: snapshot.writing,
+    figureSession: snapshot.figures,
+    reviewSession: snapshot.review,
+    locale: "zh"
+  })
+  expect(current.gaps.filter(g => g.severity === "BLOCK")).toEqual([
+    expect.objectContaining({
+      moduleId: "review",
+      id: expect.stringContaining("review-stale")
+    })
+  ])
+})
 
 it("retains only explicit research drafts when copying a v1 archive", async () => {
   const inputs = {
