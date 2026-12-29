@@ -44,4 +44,4 @@ body:
     id: env
     attributes:
       label: Environment
-      placeholder: Windows 11 · Node 20 · Python 3.11 · Next 14.2
+      placeholder: Windows 11 · Node 22 · Python 3.11 · Next 14.2

@@ -16,7 +16,7 @@ Thank you for helping improve MentorOS. This repository follows a **research-wor
 
 ## Development setup
 
-Use Node.js 20.x and Python ≥ 3.10. Model generation requires an API key or Ollama.
+Use Node.js 22 from [`.nvmrc`](../.nvmrc) and Python 3.11. Live generation requires a configured model provider or Ollama.
 Run the following from the repository root to check the integration without a model.
 
 ```bash
@@ -56,7 +56,7 @@ Do **not** commit `.env.local`, `node_modules/`, `.next/`, `_vendor/`, or zip ar
 2. Note which research module(s) you touched.
 3. If you change a module, update the matching distill spec / injectable when behavior changes.
 4. Run what you can locally:
-   - Frontend: `npm run type-check` and `npm test` in `src/frontend`
+   - In `src/frontend`, run `npm run type-check`, `npm run type-check:tests` and `npm test`. For workspace changes, follow the [browser checks](../docs/research-checks.md#browser).
    - Backend: `python -m compileall -q .` and `python -m unittest discover -s tests` in `src/backend`
 5. Fill in the PR template.
 

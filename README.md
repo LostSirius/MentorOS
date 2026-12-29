@@ -11,7 +11,7 @@
   <a href="https://github.com/LostSirius/MentorOS/stargazers"><img src="https://img.shields.io/github/stars/LostSirius/MentorOS?style=flat-square&logo=github" alt="GitHub stars" /></a>
   <img src="https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=next.js" alt="Next.js 14" />
   <img src="https://img.shields.io/badge/FastAPI-0.111-009688?style=flat-square&logo=fastapi" alt="FastAPI 0.111" />
-  <img src="https://img.shields.io/badge/Node.js-20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 20" />
+  <img src="https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22" />
   <img src="https://img.shields.io/badge/i18n-中文%20%7C%20English-2563eb?style=flat-square" alt="Chinese and English" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-b91c1c?style=flat-square" alt="PolyForm Noncommercial License" /></a>
 </p>
@@ -147,7 +147,7 @@ flowchart LR
 | 前端 | Next.js 14 · React 18 · TypeScript 5 · Tailwind 3 · i18next |
 | 存储 | 本地单用户 API |
 | 后端 | FastAPI 0.111 · Uvicorn · `:8000` |
-| Node | `.nvmrc` → **20.11.0** |
+| Node | [`.nvmrc`](.nvmrc) · **22 LTS** |
 
 ---
 
@@ -173,7 +173,7 @@ MentorOS/
 
 ## 快速开始
 
-使用 Node.js 20.3+ 或 22 LTS，以及 Python 3.10 及以上版本。首次安装后可以先在本机验证科研助手，生成内容时再配置模型密钥或 Ollama。
+推荐 [Node.js 22 LTS](https://nodejs.org/en/about/previous-releases) 和 Python 3.11。Python 需为 3.10 或更高版本。首次安装后可以先在本机验证科研助手，生成内容时再配置模型密钥或 Ollama。
 
 ### 1. 获取项目
 
