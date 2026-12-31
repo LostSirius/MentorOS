@@ -8,23 +8,14 @@ import {
   getArchive,
   type ResearchSessionSnapshot
 } from "@/lib/research-archive"
-import {
-  DEFAULT_RESEARCH_MODULE,
-  ResearchModuleId
-} from "@/lib/research-modules"
+import type { ResearchModuleId } from "@/lib/research-modules"
+import type { useModuleNavigation } from "@/context/workspace-view"
 import { buildOverviewState } from "@/lib/overview-types"
 import { emptyWritingSession } from "@/lib/writing-types"
 import { useTranslation } from "react-i18next"
 import { flushWritingProseForSnapshot } from "@/lib/writing-prose-flush"
 import { cn } from "@/lib/utils"
-import {
-  FC,
-  startTransition,
-  useCallback,
-  useContext,
-  useEffect,
-  useState
-} from "react"
+import { FC, useCallback, useContext, useEffect, useState } from "react"
 import { useCompactViewport } from "@/lib/hooks/use-compact-viewport"
 import { ArchiveSidebar } from "./archive-sidebar"
 import { ExperimentResearchPage } from "./experiment-research-page"
@@ -37,21 +28,20 @@ import { PolishResearchPage } from "./polish-research-page"
 import { ReviewResearchPage } from "./review-research-page"
 import { WritingResearchPage } from "./writing-research-page"
 
-export const ModuleWorkspace: FC = () => {
-  const [active, setActive] = useState<ResearchModuleId>(
-    DEFAULT_RESEARCH_MODULE
-  )
+export const ModuleWorkspace: FC<ReturnType<typeof useModuleNavigation>> = ({
+  active,
+  mounted,
+  mobileArchive,
+  setMobileArchive,
+  selectModule
+}) => {
   const [archiveCollapsed, setArchiveCollapsed] = useState(false)
   const compact = useCompactViewport()
-  const [mobileArchive, setMobileArchive] = useState(false)
+  const [library, setLibrary] = useState(false)
   const archiveOpen = compact && mobileArchive
   const [activeArchiveId, setActiveArchiveId] = useState<string | null>(null)
   /** False until LS hydrate finishes — blocks autosave from wiping archives */
   const [archiveReady, setArchiveReady] = useState(false)
-  /** Keep-alive visited modules (except mutual writing/polish — only one hook at a time). */
-  const [mounted, setMounted] = useState<Set<ResearchModuleId>>(
-    () => new Set([DEFAULT_RESEARCH_MODULE])
-  )
   const { i18n } = useTranslation()
   const locale = i18n.language?.startsWith("zh") ? "zh" : "en"
   const {
@@ -68,21 +58,6 @@ export const ModuleWorkspace: FC = () => {
     researchInputs,
     replaceResearchSession: applySnapshot
   } = useContext(CopilotContext)
-
-  const selectModule = useCallback((id: ResearchModuleId) => {
-    setMobileArchive(false)
-    startTransition(() => {
-      setMounted(prev => {
-        const next = new Set(prev)
-        next.add(id)
-        // Writing and Polish both own useWritingWorkspace — never keep both alive.
-        if (id === "writing") next.delete("polish")
-        if (id === "polish") next.delete("writing")
-        return next
-      })
-      setActive(id)
-    })
-  }, [])
 
   const captureSnapshot = useCallback((): ResearchSessionSnapshot => {
     const flushed = flushWritingProseForSnapshot()
@@ -159,28 +134,38 @@ export const ModuleWorkspace: FC = () => {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
-      <ModuleNav
-        active={active}
-        onSelect={selectModule}
-        archiveOpen={archiveOpen}
-        onToggleArchive={() => setMobileArchive(v => !v)}
-      />
-
-      <ArchiveSidebar
-        compact={compact}
-        visible={!compact || archiveOpen}
-        collapsed={!compact && archiveCollapsed}
-        onCollapsedChange={
-          compact ? () => setMobileArchive(false) : setArchiveCollapsed
-        }
-        activeArchiveId={activeArchiveId}
-        inputStore={researchInputs}
-        onActiveArchiveChange={setActiveArchiveId}
-        captureSnapshot={captureSnapshot}
-        applySnapshot={applySnapshot}
-        activeModule={active}
-        archiveReady={archiveReady}
-      />
+      <div
+        className={cn(
+          "workspace-rail flex min-h-0 shrink-0 flex-col",
+          archiveOpen && "flex-1",
+          archiveCollapsed && !compact && "is-folded"
+        )}
+      >
+        <ModuleNav
+          active={active}
+          onSelect={selectModule}
+          archiveOpen={archiveOpen}
+          library={!compact && library && !archiveCollapsed}
+          onToggleArchive={() => setMobileArchive(v => !v)}
+        />
+        <ArchiveSidebar
+          compact={compact}
+          visible={!compact || archiveOpen}
+          collapsed={!compact && archiveCollapsed}
+          library={library}
+          onLibraryChange={setLibrary}
+          onCollapsedChange={
+            compact ? () => setMobileArchive(false) : setArchiveCollapsed
+          }
+          activeArchiveId={activeArchiveId}
+          inputStore={researchInputs}
+          onActiveArchiveChange={setActiveArchiveId}
+          captureSnapshot={captureSnapshot}
+          applySnapshot={applySnapshot}
+          activeModule={active}
+          archiveReady={archiveReady}
+        />
+      </div>
 
       <div
         key={researchEpoch}

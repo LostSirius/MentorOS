@@ -1,10 +1,10 @@
 import { ChatbotUIContext } from "@/context/context"
+import { ChatPanelVisible } from "@/context/workspace-view"
 import { getFileFromStorage } from "@/db/storage/files"
 import useHotkey from "@/lib/hooks/use-hotkey"
-import { cn } from "@/lib/utils"
 import { ChatFile, MessageImage } from "@/types"
 import {
-  IconCircleFilled,
+  IconSearch,
   IconFileFilled,
   IconFileTypeCsv,
   IconFileTypeDocx,
@@ -16,17 +16,26 @@ import {
   IconX
 } from "@tabler/icons-react"
 import Image from "next/image"
-import { FC, useContext, useState } from "react"
+import { useContext, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 import { FilePreview } from "../ui/file-preview"
-import { WithTooltip } from "../ui/with-tooltip"
 import { ChatRetrievalSettings } from "./chat-retrieval-settings"
 
-interface ChatFilesDisplayProps {}
+const fileIcons: Record<string, typeof IconFileFilled> = {
+  pdf: IconFileTypePdf,
+  md: IconMarkdown,
+  markdown: IconMarkdown,
+  txt: IconFileTypeTxt,
+  plain: IconFileTypeTxt,
+  json: IconJson,
+  csv: IconFileTypeCsv,
+  docx: IconFileTypeDocx
+}
 
-export const ChatFilesDisplay: FC<ChatFilesDisplayProps> = ({}) => {
-  useHotkey("f", () => setShowFilesDisplay(prev => !prev))
-  useHotkey("e", () => setUseRetrieval(prev => !prev))
-
+export function ChatFilesDisplay() {
+  const { t } = useTranslation()
+  const visible = useContext(ChatPanelVisible)
   const {
     files,
     newMessageImages,
@@ -36,242 +45,160 @@ export const ChatFilesDisplay: FC<ChatFilesDisplayProps> = ({}) => {
     setShowFilesDisplay,
     showFilesDisplay,
     chatFiles,
-    chatImages,
-    setChatImages,
     setChatFiles,
+    useRetrieval,
     setUseRetrieval
   } = useContext(ChatbotUIContext)
-
-  const [selectedFile, setSelectedFile] = useState<ChatFile | null>(null)
-  const [selectedImage, setSelectedImage] = useState<MessageImage | null>(null)
-  const [showPreview, setShowPreview] = useState(false)
-
-  const messageImages = [
-    ...newMessageImages.filter(
-      image =>
-        !chatImages.some(chatImage => chatImage.messageId === image.messageId)
-    )
-  ]
-
-  const combinedChatFiles = [
-    ...newMessageFiles.filter(
-      file => !chatFiles.some(chatFile => chatFile.id === file.id)
-    ),
+  const [preview, setPreview] = useState<MessageImage | null>(null)
+  const documents = [
+    ...newMessageFiles.filter(file => !chatFiles.some(c => c.id === file.id)),
     ...chatFiles
   ]
+  const count = newMessageImages.length + documents.length
+  useHotkey(
+    "f",
+    () => setShowFilesDisplay(previous => !previous),
+    visible && count > 0
+  )
+  useHotkey(
+    "u",
+    () => setUseRetrieval(previous => !previous),
+    visible && documents.length > 0
+  )
+  if (!count) return null
 
-  const combinedMessageFiles = [...messageImages, ...combinedChatFiles]
-
-  const getLinkAndView = async (file: ChatFile) => {
-    const fileRecord = files.find(f => f.id === file.id)
-
-    if (!fileRecord) return
-
-    const link = await getFileFromStorage(fileRecord.file_path)
-    window.open(link, "_blank")
+  const openFile = async (file: ChatFile) => {
+    try {
+      const record = files.find(f => f.id === file.id)
+      const link = record && (await getFileFromStorage(record.file_path))
+      if (link) window.open(link, "_blank", "noopener,noreferrer")
+      else toast.error(t("research.ui.files.fileMissing"))
+    } catch {
+      toast.error(t("research.ui.files.fileMissing"))
+    }
   }
 
-  return showFilesDisplay && combinedMessageFiles.length > 0 ? (
-    <>
-      {showPreview && selectedImage && (
+  return (
+    <div className="chat-attachments">
+      {preview && (
         <FilePreview
           type="image"
-          item={selectedImage}
-          isOpen={showPreview}
-          onOpenChange={(isOpen: boolean) => {
-            setShowPreview(isOpen)
-            setSelectedImage(null)
+          allowAnnotation
+          item={preview}
+          isOpen
+          onOpenChange={open => {
+            if (!open) setPreview(null)
           }}
         />
       )}
-
-      {showPreview && selectedFile && (
-        <FilePreview
-          type="file"
-          item={selectedFile}
-          isOpen={showPreview}
-          onOpenChange={(isOpen: boolean) => {
-            setShowPreview(isOpen)
-            setSelectedFile(null)
-          }}
-        />
-      )}
-
-      <div className="space-y-2">
-        <div className="flex w-full items-center justify-center">
-          <div className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm">
-            <RetrievalToggle />
+      <div className="attachment-tools">
+        <button
+          type="button"
+          aria-expanded={showFilesDisplay}
+          aria-controls="chat-attachments"
+          onClick={() => setShowFilesDisplay(!showFilesDisplay)}
+        >
+          {showFilesDisplay
+            ? t("research.ui.files.hide")
+            : t("research.ui.files.show", { count })}
+        </button>
+        {!!documents.length && (
+          <>
             <button
               type="button"
-              className="px-1 text-xs"
-              onClick={() => setShowFilesDisplay(false)}
+              className="attachment-retrieval"
+              aria-pressed={useRetrieval}
+              onClick={() => setUseRetrieval(previous => !previous)}
             >
-              Hide files
+              <IconSearch aria-hidden="true" size={15} />
+              {t(
+                useRetrieval
+                  ? "research.ui.files.retrievalOn"
+                  : "research.ui.files.retrievalOff"
+              )}
             </button>
             <ChatRetrievalSettings />
-          </div>
-        </div>
-
-        <div className="overflow-auto">
-          <div className="flex gap-2 overflow-auto pt-2">
-            {messageImages.map((image, index) => (
-              <div
-                key={index}
-                className="relative flex h-[64px] cursor-pointer items-center space-x-4 rounded-xl hover:opacity-50"
+          </>
+        )}
+      </div>
+      <ul id="chat-attachments" hidden={!showFilesDisplay}>
+        {newMessageImages.map((image, index) => {
+          const name = image.file?.name || String(index + 1)
+          return (
+            <li key={image.messageId}>
+              <button
+                type="button"
+                onClick={() => setPreview(image)}
+                aria-label={t("research.ui.files.open") + " · " + name}
               >
                 <Image
-                  className="rounded"
-                  // Force the image to be 56px by 56px
-                  style={{
-                    minWidth: "56px",
-                    minHeight: "56px",
-                    maxHeight: "56px",
-                    maxWidth: "56px"
-                  }}
-                  src={image.base64} // Preview images will always be base64
-                  alt="File image"
-                  width={56}
-                  height={56}
-                  onClick={() => {
-                    setSelectedImage(image)
-                    setShowPreview(true)
-                  }}
+                  className="size-12 rounded-lg object-cover"
+                  src={image.base64}
+                  alt=""
+                  width={48}
+                  height={48}
                 />
-
-                <IconX
-                  className="absolute right-[-6px] top-[-2px] flex size-5 cursor-pointer items-center justify-center rounded-full border-DEFAULT border-primary bg-muted-foreground text-[10px] hover:border-red-500 hover:bg-white hover:text-red-500"
-                  onClick={e => {
-                    e.stopPropagation()
-                    setNewMessageImages(
-                      newMessageImages.filter(
-                        f => f.messageId !== image.messageId
-                      )
-                    )
-                    setChatImages(
-                      chatImages.filter(f => f.messageId !== image.messageId)
-                    )
-                  }}
-                />
-              </div>
-            ))}
-
-            {combinedChatFiles.map((file, index) =>
-              file.id.startsWith("loading") ? (
-                <div
-                  key={index}
-                  className="relative flex h-[64px] items-center space-x-4 rounded-xl border-2 px-4 py-3"
-                >
-                  <div className="rounded bg-blue-500 p-2">
-                    <IconLoader2 className="animate-spin" />
-                  </div>
-
-                  <div className="truncate text-sm">
-                    <div className="truncate">{file.name}</div>
-                    <div className="truncate opacity-50">{file.type}</div>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  key={file.id}
-                  className="relative flex h-[64px] cursor-pointer items-center space-x-4 rounded-xl border-2 px-4 py-3 hover:opacity-50"
-                  onClick={() => getLinkAndView(file)}
-                >
-                  <div className="rounded bg-blue-500 p-2">
-                    {(() => {
-                      let fileExtension = file.type.includes("/")
-                        ? file.type.split("/")[1]
-                        : file.type
-
-                      switch (fileExtension) {
-                        case "pdf":
-                          return <IconFileTypePdf />
-                        case "markdown":
-                          return <IconMarkdown />
-                        case "txt":
-                          return <IconFileTypeTxt />
-                        case "json":
-                          return <IconJson />
-                        case "csv":
-                          return <IconFileTypeCsv />
-                        case "docx":
-                          return <IconFileTypeDocx />
-                        default:
-                          return <IconFileFilled />
-                      }
-                    })()}
-                  </div>
-
-                  <div className="truncate text-sm">
-                    <div className="truncate">{file.name}</div>
-                  </div>
-
-                  <IconX
-                    className="absolute right-[-6px] top-[-6px] flex size-5 cursor-pointer items-center justify-center rounded-full border-DEFAULT border-primary bg-muted-foreground text-[10px] hover:border-red-500 hover:bg-white hover:text-red-500"
-                    onClick={e => {
-                      e.stopPropagation()
-                      setNewMessageFiles(
-                        newMessageFiles.filter(f => f.id !== file.id)
-                      )
-                      setChatFiles(chatFiles.filter(f => f.id !== file.id))
-                    }}
+              </button>
+              <button
+                type="button"
+                className="attachment-remove"
+                aria-label={t("research.ui.files.remove") + " · " + name}
+                onClick={() =>
+                  setNewMessageImages(previous =>
+                    previous.filter(item => item !== image)
+                  )
+                }
+              >
+                <IconX aria-hidden="true" size={16} />
+              </button>
+            </li>
+          )
+        })}
+        {documents.map(file => {
+          const loading = file.id.startsWith("loading")
+          const FileIcon =
+            fileIcons[file.type.split("/").pop() || ""] || IconFileFilled
+          return (
+            <li key={file.id}>
+              <button
+                type="button"
+                disabled={loading}
+                aria-busy={loading}
+                title={file.name}
+                onClick={() => void openFile(file)}
+              >
+                {loading ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    className="animate-spin"
+                    size={20}
                   />
-                </div>
-              )
-            )}
-          </div>
-        </div>
-      </div>
-    </>
-  ) : (
-    combinedMessageFiles.length > 0 && (
-      <div className="flex w-full items-center justify-center space-x-2">
-        <div className="flex h-8 items-center gap-2 rounded-md border border-input bg-background px-2 text-sm">
-          <RetrievalToggle />
-          <button
-            type="button"
-            className="px-1 text-xs"
-            onClick={() => setShowFilesDisplay(true)}
-          >
-            View {combinedMessageFiles.length} file
-            {combinedMessageFiles.length > 1 ? "s" : ""}
-          </button>
-          <ChatRetrievalSettings />
-        </div>
-      </div>
-    )
-  )
-}
-
-const RetrievalToggle = ({}) => {
-  const { useRetrieval, setUseRetrieval } = useContext(ChatbotUIContext)
-
-  return (
-    <div className="flex items-center">
-      <WithTooltip
-        delayDuration={0}
-        side="top"
-        display={
-          <div>
-            {useRetrieval
-              ? "File retrieval is enabled on the selected files for this message. Click the indicator to disable."
-              : "Click the indicator to enable file retrieval for this message."}
-          </div>
-        }
-        trigger={
-          <IconCircleFilled
-            className={cn(
-              "p-1",
-              useRetrieval ? "text-green-500" : "text-red-500",
-              useRetrieval ? "hover:text-green-200" : "hover:text-red-200"
-            )}
-            size={24}
-            onClick={e => {
-              e.stopPropagation()
-              setUseRetrieval(prev => !prev)
-            }}
-          />
-        }
-      />
+                ) : (
+                  <FileIcon aria-hidden="true" size={20} />
+                )}
+                <span className="truncate">{file.name}</span>
+              </button>
+              {!loading && (
+                <button
+                  type="button"
+                  className="attachment-remove"
+                  aria-label={t("research.ui.files.remove") + " · " + file.name}
+                  onClick={() => {
+                    setNewMessageFiles(previous =>
+                      previous.filter(item => item.id !== file.id)
+                    )
+                    setChatFiles(previous =>
+                      previous.filter(item => item.id !== file.id)
+                    )
+                  }}
+                >
+                  <IconX aria-hidden="true" size={16} />
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

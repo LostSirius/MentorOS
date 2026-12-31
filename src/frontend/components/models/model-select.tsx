@@ -1,16 +1,13 @@
 import { workspaceModels } from "@/lib/models/workspace"
+import { useSearchNavigation } from "@/lib/hooks/use-search-navigation"
 import { ChatbotUIContext } from "@/context/context"
 import { LLM, LLMID } from "@/types"
-import { IconCheck, IconChevronDown } from "@tabler/icons-react"
-import { FC, useContext, useEffect, useRef, useState } from "react"
+import { IconChevronDown } from "@tabler/icons-react"
+import { FC, useContext, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Button } from "../ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger
-} from "../ui/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Input } from "../ui/input"
-import { Tabs, TabsList, TabsTrigger } from "../ui/tabs"
 import { ModelIcon } from "./model-icon"
 import { ModelOption } from "./model-option"
 
@@ -41,6 +38,7 @@ export const ModelSelect: FC<ModelSelectProps> = ({
   selectedModelId,
   onSelectModel
 }) => {
+  const { t } = useTranslation()
   const {
     profile,
     models,
@@ -49,160 +47,148 @@ export const ModelSelect: FC<ModelSelectProps> = ({
     availableOpenRouterModels
   } = useContext(ChatbotUIContext)
 
-  const inputRef = useRef<HTMLInputElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-
+  const {
+    search: inputRef,
+    results,
+    onSearchKeyDown,
+    onResultKeyDown
+  } = useSearchNavigation<HTMLDivElement>()
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const [tab, setTab] = useState<"hosted" | "local">("hosted")
-
-  useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus()
-      }, 100) // FIX: hacky
-    }
-  }, [isOpen])
+  const [source, setSource] = useState<"hosted" | "local" | null>(null)
 
   const handleSelectModel = (modelId: LLMID) => {
     onSelectModel(modelId)
     setIsOpen(false)
+    setSearch("")
+    setSource(null)
   }
 
-  const allModels = workspaceModels([models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
-
-  const groupedModels = allModels.reduce<Record<string, LLM[]>>(
-    (groups, model) => {
-      const key = model.provider
-      if (!groups[key]) {
-        groups[key] = []
-      }
-      groups[key].push(model)
-      return groups
-    },
-    {}
-  )
-
-  const selectedModel = allModels.find(
-    model => model.modelId === selectedModelId
-  )
+  const allModels = workspaceModels([
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels
+  ])
 
   if (!profile) return null
+  if (!allModels.length)
+    return <p className="model-unavailable">{t("research.ui.unlock")}</p>
+
+  const selected = allModels.find(model => model.modelId === selectedModelId)
+  const local = allModels.some(model => model.provider === "ollama")
+  const hosted = allModels.some(model => model.provider !== "ollama")
+  const both = local && hosted
+  const tab = both
+    ? (source ?? (selected?.provider === "ollama" ? "local" : "hosted"))
+    : local
+      ? "local"
+      : "hosted"
+  const query = search.trim().toLowerCase()
+  const groups = new Map<string, LLM[]>()
+  for (const model of allModels) {
+    if ((model.provider === "ollama") !== (tab === "local")) continue
+    const label = providerLabel(model.provider, profile.use_azure_openai)
+    if (
+      ![model.modelName, model.modelId, label].some(value =>
+        value.toLowerCase().includes(query)
+      )
+    )
+      continue
+    const group = groups.get(label) ?? []
+    group.push(model)
+    groups.set(label, group)
+  }
+  const choose = t("research.ui.chooseModel")
 
   return (
-    <DropdownMenu
+    <Popover
       open={isOpen}
-      onOpenChange={isOpen => {
-        setIsOpen(isOpen)
-        setSearch("")
+      onOpenChange={next => {
+        setIsOpen(next)
+        if (!next) {
+          setSearch("")
+          setSource(null)
+        }
       }}
     >
-      <DropdownMenuTrigger
-        className="w-full justify-start border-2 bg-background px-3 py-5"
-        asChild
-        disabled={allModels.length === 0}
-      >
-        {allModels.length === 0 ? (
-          <div className="rounded text-sm font-bold">
-            Unlock models by entering API keys in your profile settings.
-          </div>
-        ) : (
-          <Button
-            ref={triggerRef}
-            className="flex items-center justify-between"
-            variant="ghost"
-          >
-            <div className="flex items-center">
-              {selectedModel ? (
-                <>
-                  <ModelIcon
-                    provider={selectedModel?.provider}
-                    width={26}
-                    height={26}
-                  />
-                  <div className="ml-2 flex items-center">
-                    {selectedModel?.modelName}
-                  </div>
-                </>
-              ) : (
-                <div className="flex items-center">Select a model</div>
-              )}
-            </div>
-
-            <IconChevronDown />
-          </Button>
-        )}
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent
-        className="space-y-2 overflow-auto p-2"
-        style={{ width: triggerRef.current?.offsetWidth }}
-        align="start"
-      >
-        <Tabs value={tab} onValueChange={(value: any) => setTab(value)}>
-          {availableLocalModels.length > 0 && (
-            <TabsList defaultValue="hosted" className="grid grid-cols-2">
-              <TabsTrigger value="hosted">Hosted</TabsTrigger>
-
-              <TabsTrigger value="local">Local</TabsTrigger>
-            </TabsList>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          className="model-selector flex w-full items-center justify-between gap-2"
+          aria-label={selected ? `${choose} · ${selected.modelName}` : choose}
+          variant="outline"
+        >
+          {selected && (
+            <span aria-hidden="true">
+              <ModelIcon provider={selected.provider} width={22} height={22} />
+            </span>
           )}
-        </Tabs>
-
+          <span className="min-w-0 grow truncate text-left">
+            {selected?.modelName || choose}
+          </span>
+          <IconChevronDown size={17} aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="workspace-popover model-library"
+        align="start"
+        aria-label={choose}
+        collisionPadding={12}
+        onOpenAutoFocus={event => {
+          event.preventDefault()
+          inputRef.current?.focus()
+        }}
+      >
+        {both && (
+          <div className="model-sources">
+            {(["hosted", "local"] as const).map(key => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === tab}
+                onClick={() => setSource(key)}
+              >
+                {t("research.ui." + key)}
+              </button>
+            ))}
+          </div>
+        )}
         <Input
           ref={inputRef}
-          className="w-full"
-          placeholder="Search models..."
+          type="search"
+          placeholder={t("research.ui.searchModel")}
+          aria-label={t("research.ui.searchModel")}
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onKeyDown={onSearchKeyDown}
+          onChange={event => setSearch(event.target.value)}
         />
-
-        <div className="max-h-[300px] overflow-auto">
-          {Object.entries(groupedModels).map(([provider, models]) => {
-            const filteredModels = models
-              .filter(model => {
-                if (tab === "hosted") return model.provider !== "ollama"
-                if (tab === "local") return model.provider === "ollama"
-                if (tab === "openrouter") return model.provider === "openrouter"
-              })
-              .filter(model =>
-                model.modelName.toLowerCase().includes(search.toLowerCase())
-              )
-              .sort((a, b) => a.provider.localeCompare(b.provider))
-
-            if (filteredModels.length === 0) return null
-
-            return (
-              <div key={provider}>
-                <div className="mb-1 ml-2 text-xs font-bold tracking-wide opacity-50">
-                  {providerLabel(provider, profile.use_azure_openai)}
-                </div>
-
-                <div className="mb-4">
-                  {filteredModels.map(model => {
-                    return (
-                      <div
-                        key={model.modelId}
-                        className="flex items-center space-x-1"
-                      >
-                        {selectedModelId === model.modelId && (
-                          <IconCheck className="ml-2" size={32} />
-                        )}
-
-                        <ModelOption
-                          key={model.modelId}
-                          model={model}
-                          onSelect={() => handleSelectModel(model.modelId)}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
+        {groups.size ? (
+          <div
+            className="model-results"
+            ref={results}
+            onKeyDown={onResultKeyDown}
+          >
+            {Array.from(groups, ([label, options]) => (
+              <div key={label} role="group" aria-label={label}>
+                <h4>{label}</h4>
+                {options.map(model => (
+                  <ModelOption
+                    key={model.modelId}
+                    model={model}
+                    selected={selectedModelId === model.modelId}
+                    onSelect={() => handleSelectModel(model.modelId)}
+                  />
+                ))}
               </div>
-            )
-          })}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3" role="status">
+            {t("research.ui.noModel")}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }

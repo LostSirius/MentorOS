@@ -61,7 +61,7 @@ function gateTone(sev: string) {
     return "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
   if (sev === "CLEAR")
     return "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
 }
 
 /** Figures & visualization: three core paper figures + QC checklist. */
@@ -506,14 +506,16 @@ export const FiguresResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="figures"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.figures.badge")}
           >
-            <IconChartBar size={12} />
-            {t("research.figures.badge")}
-          </div>
+            <IconChartBar size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.figures.title")}
+        hasResults={Boolean(active)}
         subtitle={t("research.figures.subtitle")}
         actions={
           <>
@@ -545,24 +547,34 @@ export const FiguresResearchPage: FC = () => {
               <button
                 key={f.id}
                 type="button"
+                title={f.claim || undefined}
                 aria-pressed={active?.id === f.id}
                 onClick={() => selectFigure(f.id)}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                   active?.id === f.id
-                    ? "bg-pink-800 text-white dark:bg-pink-400 dark:text-stone-950"
-                    : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                    ? "research-selected"
+                    : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
                 }`}
               >
                 {t(`research.figures.types.${f.type}`)}
-                {f.claim ? ` · ${f.claim.slice(0, 24)}` : ""}
+                {f.claim
+                  ? ` · ${f.claim.length > 42 ? f.claim.slice(0, 41) + "…" : f.claim}`
+                  : ""}
               </button>
             ))}
           </div>
         ) : null}
 
         {/* Design controls */}
-        <div className="mt-5 space-y-3 rounded-3xl border border-stone-200/90 bg-white/90 p-4 dark:border-white/[0.08] dark:bg-[#12151a]/90">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="research-card mt-5 space-y-3 p-4">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label={t("research.ui.figureType")}
+          >
+            <span className="research-label w-full">
+              {t("research.ui.figureType")}
+            </span>
             {FIGURE_TYPES.map(ft => (
               <button
                 key={ft}
@@ -575,8 +587,8 @@ export const FiguresResearchPage: FC = () => {
                 }}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                   type === ft
-                    ? "bg-pink-800 text-white dark:bg-pink-400 dark:text-stone-950"
-                    : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                    ? "research-selected"
+                    : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
                 }`}
               >
                 {t(`research.figures.types.${ft}`)}
@@ -585,10 +597,14 @@ export const FiguresResearchPage: FC = () => {
           </div>
 
           <div>
-            <span className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-white/75">
+            <span className="research-label">
               {t("research.figures.deliverableLabel")}
             </span>
-            <div className="flex flex-wrap gap-1.5">
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label={t("research.figures.deliverableLabel")}
+            >
               {FIGURE_DELIVERABLES.map(d => (
                 <button
                   key={d}
@@ -601,8 +617,8 @@ export const FiguresResearchPage: FC = () => {
                   }}
                   className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                     activeDeliverable === d
-                      ? "bg-stone-900 text-white dark:bg-white dark:text-stone-950"
-                      : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                      ? "research-selected"
+                      : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
                   }`}
                 >
                   {t(`research.figures.deliverables.${d}`)}
@@ -615,7 +631,7 @@ export const FiguresResearchPage: FC = () => {
           </div>
 
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-white/75">
+            <span className="research-label">
               {t("research.figures.claimLabel")}
             </span>
             <textarea
@@ -626,12 +642,12 @@ export const FiguresResearchPage: FC = () => {
               }}
               rows={2}
               placeholder={t("research.figures.claimPlaceholder")}
-              className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+              className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
             />
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-white/75">
+            <span className="research-label">
               {t("research.figures.notesLabel")}
             </span>
             <textarea
@@ -639,7 +655,7 @@ export const FiguresResearchPage: FC = () => {
               onChange={e => setUserNotes(e.target.value)}
               rows={2}
               placeholder={t("research.figures.notesPlaceholder")}
-              className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+              className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
             />
             {userNotes.trim().length > TEXT_LIMITS.figureNotes && (
               <p
@@ -655,14 +671,14 @@ export const FiguresResearchPage: FC = () => {
 
           {activeDeliverable === "ai_image" ? (
             <div className="space-y-3 rounded-2xl border border-pink-500/25 bg-pink-500/[0.04] p-3">
-              <div className="text-[11px] font-semibold text-pink-900 dark:text-pink-200">
+              <div className="text-xs font-semibold text-pink-900 dark:text-pink-200">
                 {t("research.figures.imageApiTitle")}
               </div>
-              <p className="text-[11px] text-stone-600 dark:text-white/65">
+              <p className="text-xs text-stone-600 dark:text-white/65">
                 {t("research.figures.imageApiHint")}
               </p>
               <div className="grid gap-2 pane-sm:grid-cols-2">
-                <label className="block text-[11px] text-stone-600 dark:text-white/55">
+                <label className="block text-xs text-stone-600 dark:text-white/70">
                   Base URL
                   <input
                     value={imageGen.baseUrl}
@@ -673,7 +689,7 @@ export const FiguresResearchPage: FC = () => {
                     className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs dark:border-white/10 dark:bg-black/20"
                   />
                 </label>
-                <label className="block text-[11px] text-stone-600 dark:text-white/55">
+                <label className="block text-xs text-stone-600 dark:text-white/70">
                   {t("research.figures.modelLabel")}
                   <input
                     value={imageGen.model}
@@ -684,7 +700,7 @@ export const FiguresResearchPage: FC = () => {
                     className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs dark:border-white/10 dark:bg-black/20"
                   />
                 </label>
-                <label className="block text-[11px] text-stone-600 pane-sm:col-span-2 dark:text-white/55">
+                <label className="block text-xs text-stone-600 pane-sm:col-span-2 dark:text-white/70">
                   API Key
                   <input
                     type="password"
@@ -697,7 +713,7 @@ export const FiguresResearchPage: FC = () => {
                     autoComplete="off"
                   />
                 </label>
-                <label className="block text-[11px] text-stone-600 dark:text-white/55">
+                <label className="block text-xs text-stone-600 dark:text-white/70">
                   {t("research.figures.sizeLabel")}
                   <select
                     value={imageGen.size}
@@ -711,7 +727,7 @@ export const FiguresResearchPage: FC = () => {
                     <option value="1024x1792">1024×1792</option>
                   </select>
                 </label>
-                <div className="flex items-end text-[11px]">
+                <div className="flex items-end text-xs">
                   <span
                     className={
                       imageConfigured
@@ -726,7 +742,7 @@ export const FiguresResearchPage: FC = () => {
                 </div>
               </div>
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-stone-600 dark:text-white/75">
+                <span className="research-label">
                   {t("research.figures.imagePromptLabel")}
                 </span>
                 <textarea
@@ -737,7 +753,7 @@ export const FiguresResearchPage: FC = () => {
                   }}
                   rows={4}
                   placeholder={t("research.figures.imagePromptPlaceholder")}
-                  className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                  className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                 />
               </label>
             </div>
@@ -802,7 +818,7 @@ export const FiguresResearchPage: FC = () => {
                 }}
                 rows={5}
                 placeholder={t("research.figures.dataPlaceholder")}
-                className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-mono text-[12px] outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 font-mono text-xs outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
               />
               {dataSource && (
                 <p
@@ -821,7 +837,7 @@ export const FiguresResearchPage: FC = () => {
           ) : null}
 
           {activeDeliverable === "code" ? (
-            <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-white/55">
+            <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-white/70">
               {t("research.figures.codeLanguage")}
               <select
                 value={codeLanguage}
@@ -876,7 +892,7 @@ export const FiguresResearchPage: FC = () => {
                     type="button"
                     disabled={busy || !imageConfigured}
                     onClick={runAiImage}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-pink-800 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-pink-400 dark:text-stone-950"
+                    className="research-primary inline-flex h-10 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
                   >
                     {imageLoading ? (
                       <IconLoader2 size={16} className="animate-spin" />
@@ -907,7 +923,7 @@ export const FiguresResearchPage: FC = () => {
                     type="button"
                     disabled={busy}
                     onClick={() => runDesign("design")}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-pink-800 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-pink-400 dark:text-stone-950"
+                    className="research-primary inline-flex h-10 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
                   >
                     {figuresLoading ? (
                       <IconLoader2 size={16} className="animate-spin" />
@@ -938,17 +954,17 @@ export const FiguresResearchPage: FC = () => {
           </div>
         ) : null}
 
-        {!active && !figuresLoading ? (
-          <div className="mx-auto mt-10 max-w-lg py-10 text-center text-sm text-stone-600 dark:text-white/65">
-            {t("research.figures.emptyHint")}
-          </div>
-        ) : null}
-
         {active ? (
-          <div className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_280px]">
+          <div
+            id="research-output-figures"
+            tabIndex={-1}
+            role="region"
+            aria-label={t("research.ui.jump.figures")}
+            className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_280px]"
+          >
             <div className="space-y-4">
               {activeImageSrc ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <h2 className="mb-3 text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.aiImageTitle")}
                   </h2>
@@ -958,12 +974,12 @@ export const FiguresResearchPage: FC = () => {
                     alt={active.claim || t("research.figures.aiImageTitle")}
                     className="mx-auto max-h-[480px] w-auto max-w-full rounded-xl border border-stone-100 dark:border-white/10"
                   />
-                  <p className="mt-2 text-center text-[10px] text-stone-600 dark:text-white/65">
+                  <p className="mt-2 text-center text-xs text-stone-600 dark:text-white/65">
                     {t("research.figures.aiImageCaption")}
                   </p>
                 </div>
               ) : activeImageStatus === "loading" ? (
-                <div className="rounded-[1.35rem] border border-dashed border-stone-200/90 bg-stone-50/80 p-4 text-center text-xs text-stone-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-white/45 dark:text-white/65">
+                <div className="rounded-[1.35rem] border border-dashed border-stone-200/90 bg-stone-50/80 p-4 text-center text-xs text-stone-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-white/65">
                   {t("research.figures.aiImageLoading")}
                 </div>
               ) : activeImageStatus === "missing" ? (
@@ -973,7 +989,7 @@ export const FiguresResearchPage: FC = () => {
               ) : null}
 
               {!stale && active.chartSpec?.rows?.length ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <h2 className="mb-3 text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.previewTitle")}
                   </h2>
@@ -982,12 +998,12 @@ export const FiguresResearchPage: FC = () => {
               ) : null}
 
               {active.codeArtifact ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                       {t("research.figures.codeTitle")}
                       {active.codeLanguage ? (
-                        <span className="ml-2 text-[10px] font-normal uppercase tracking-wide text-stone-600 dark:text-white/65">
+                        <span className="ml-2 text-xs font-normal uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {active.codeLanguage}
                         </span>
                       ) : null}
@@ -1000,20 +1016,20 @@ export const FiguresResearchPage: FC = () => {
                           "research.figures.toastCopiedCode"
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-[11px] dark:border-white/10"
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-xs dark:border-white/10"
                     >
                       <IconCopy size={12} />
                       {t("research.figures.copy")}
                     </button>
                   </div>
-                  <pre className="max-h-96 overflow-auto rounded-2xl border border-stone-100 bg-[#fafaf8] p-3 text-[11px] leading-5 dark:border-white/[0.06] dark:bg-black/30 dark:text-white/80">
+                  <pre className="max-h-96 overflow-auto rounded-2xl border border-stone-100 bg-[var(--field)] p-3 text-xs leading-5 dark:border-white/[0.06] dark:bg-black/30 dark:text-white/80">
                     <code>{active.codeArtifact}</code>
                   </pre>
                 </div>
               ) : null}
 
               {active.promptArtifact && activeDeliverable !== "ai_image" ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                       {t("research.figures.promptTitle")}
@@ -1026,7 +1042,7 @@ export const FiguresResearchPage: FC = () => {
                           "research.figures.toastCopiedPrompt"
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-[11px] dark:border-white/10"
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-xs dark:border-white/10"
                     >
                       <IconCopy size={12} />
                       {t("research.figures.copy")}
@@ -1039,17 +1055,17 @@ export const FiguresResearchPage: FC = () => {
                       patchActive({ promptArtifact: e.target.value })
                     }
                     rows={8}
-                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                   />
                 </div>
               ) : null}
 
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <div className="research-panel rounded-[1.35rem] p-4">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.layoutTitle")}
                   </h2>
-                  <span className="text-[10px] uppercase tracking-wide text-stone-600 dark:text-white/65">
+                  <span className="text-xs uppercase tracking-wide text-stone-600 dark:text-white/65">
                     {active.paradigm || active.tool
                       ? [active.paradigm, active.tool]
                           .filter(Boolean)
@@ -1062,12 +1078,12 @@ export const FiguresResearchPage: FC = () => {
                   value={active.layoutNotes}
                   onChange={e => patchActive({ layoutNotes: e.target.value })}
                   rows={12}
-                  className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                  className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                 />
               </div>
 
               {active.panelPlan ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.panelsTitle")}
                   </h2>
@@ -1076,13 +1092,13 @@ export const FiguresResearchPage: FC = () => {
                     value={active.panelPlan}
                     onChange={e => patchActive({ panelPlan: e.target.value })}
                     rows={4}
-                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                   />
                 </div>
               ) : null}
 
               {active.captionDraft ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.captionTitle")}
                   </h2>
@@ -1093,13 +1109,13 @@ export const FiguresResearchPage: FC = () => {
                       patchActive({ captionDraft: e.target.value })
                     }
                     rows={4}
-                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                   />
                 </div>
               ) : null}
 
               {active.paletteNotes ? (
-                <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+                <div className="research-panel rounded-[1.35rem] p-4">
                   <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                     {t("research.figures.paletteTitle")}
                   </h2>
@@ -1110,7 +1126,7 @@ export const FiguresResearchPage: FC = () => {
                       patchActive({ paletteNotes: e.target.value })
                     }
                     rows={3}
-                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+                    className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-pink-700/50 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
                   />
                 </div>
               ) : null}
@@ -1118,7 +1134,7 @@ export const FiguresResearchPage: FC = () => {
 
             <aside className="space-y-4">
               {active.auditNotes && (
-                <div className="rounded-2xl border border-stone-200 bg-white p-4 dark:border-white/10 dark:bg-[#12151a]">
+                <div className="research-panel p-4">
                   <h2 className="mb-2 text-sm font-semibold">
                     {t("research.figures.auditNotes")}
                   </h2>
@@ -1127,7 +1143,7 @@ export const FiguresResearchPage: FC = () => {
                   </p>
                 </div>
               )}
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <div className="research-panel rounded-[1.35rem] p-4">
                 <h2 className="mb-1 text-sm font-semibold text-stone-800 dark:text-white/85">
                   {t("research.figures.qcTitle")}
                 </h2>
@@ -1165,7 +1181,7 @@ export const FiguresResearchPage: FC = () => {
                 </ul>
               </div>
 
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <div className="research-panel rounded-[1.35rem] p-4">
                 <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                   {t("research.figures.gatesTitle")}
                 </h2>

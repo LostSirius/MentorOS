@@ -199,16 +199,15 @@ export default function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
 
   if (failed === workspaceId) {
     return (
-      <div role="alert" className="m-auto max-w-md space-y-4 p-6 text-center">
-        <p>{t("research.load.workspace")}</p>
-        <button
-          type="button"
-          className="rounded-md border px-4 py-2"
-          onClick={() => window.location.reload()}
-        >
-          {t("research.load.retry")}
-        </button>
-      </div>
+      <main className="workspace-status">
+        <div>
+          <h1 className="mb-2 text-xl font-semibold">{t("research.ui.tryAgain")}</h1>
+          <p role="alert">{t("research.load.workspace")}</p>
+          <button type="button" onClick={() => window.location.reload()}>
+            {t("research.load.retry")}
+          </button>
+        </div>
+      </main>
     )
   }
   if (ready !== workspaceId) return <Loading />

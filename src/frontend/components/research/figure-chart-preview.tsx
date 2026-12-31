@@ -9,6 +9,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   Line,
   LineChart,
   ReferenceLine,
@@ -65,6 +66,17 @@ export const FigureChartPreview: FC<Props> = ({ spec, className }) => {
   const continuous =
     chartType !== "bar" && data.every(row => typeof row.x === "number")
   const filled = chartType === "bar" || chartType === "area"
+  // Keep dense, signed or high-precision data in the exact table and tooltip.
+  const labelBars =
+    chartType === "bar" &&
+    series.length === 1 &&
+    rows.length <= 4 &&
+    rows.every(row => {
+      const value = row[series[0].key]
+      return (
+        typeof value === "number" && value >= 0 && String(value).length <= 5
+      )
+    })
   const axes = (
     <>
       <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
@@ -82,11 +94,15 @@ export const FigureChartPreview: FC<Props> = ({ spec, className }) => {
         dataKey={chartType === "scatter" ? "y" : undefined}
         domain={filled ? zeroBaseline : ["auto", "auto"]}
         width="auto"
-        padding={{ top: 8, bottom: 8 }}
+        padding={{ top: labelBars ? 22 : 8, bottom: 8 }}
         tick={{ fontSize: 12, fill: "#44403c" }}
       />
       {filled && <ReferenceLine y={0} stroke="#57534e" />}
-      <Tooltip isAnimationActive={false} />
+      <Tooltip
+        isAnimationActive={false}
+        contentStyle={{ backgroundColor: "#fff", color: "#0f172a" }}
+        itemStyle={{ color: "#0f172a" }}
+      />
     </>
   )
   const barFill = (i: number) => (i ? `url(#${id}-stripe-${i})` : COLORS[0])
@@ -100,7 +116,7 @@ export const FigureChartPreview: FC<Props> = ({ spec, className }) => {
         {spec.title && <strong className="mb-1 block">{spec.title}</strong>}
         {axesLabel}
       </figcaption>
-      <div className="rounded-xl bg-white p-2 text-stone-800">
+      <div className="rounded-xl bg-white p-2 text-slate-900 [color-scheme:light]">
         <div className="h-72 w-full">
           <ResponsiveContainer
             width="100%"
@@ -147,7 +163,17 @@ export const FigureChartPreview: FC<Props> = ({ spec, className }) => {
                     fill={barFill(i)}
                     stroke={COLORS[i]}
                     isAnimationActive={false}
-                  />
+                  >
+                    {labelBars && (
+                      <LabelList
+                        dataKey={`y${i}`}
+                        position="top"
+                        fill="#0f172a"
+                        fontSize={13}
+                        fontWeight={600}
+                      />
+                    )}
+                  </Bar>
                 ))}
               </BarChart>
             ) : chartType === "area" ? (
@@ -235,7 +261,7 @@ export const FigureChartPreview: FC<Props> = ({ spec, className }) => {
         >
           <table className="w-full text-left tabular-nums">
             <caption className="sr-only">{axesLabel}</caption>
-            <thead className="sticky top-0 bg-stone-100 dark:bg-stone-800">
+            <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800">
               <tr>
                 <th scope="col" className="px-3 py-2">
                   {xKey}

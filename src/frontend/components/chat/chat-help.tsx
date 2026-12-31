@@ -1,193 +1,80 @@
-import useHotkey from "@/lib/hooks/use-hotkey"
+import useHotkey, { useCommandKey } from "@/lib/hooks/use-hotkey"
 import {
-  IconBrandGithub,
-  IconBrandX,
+  IconBook2,
+  IconExternalLink,
   IconHelpCircle,
-  IconQuestionMark
+  IconListCheck
 } from "@tabler/icons-react"
-import Link from "next/link"
-import { FC, useState } from "react"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from "../ui/dropdown-menu"
-import { Announcements } from "../utility/announcements"
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 
-interface ChatHelpProps {}
-
-export const ChatHelp: FC<ChatHelpProps> = ({}) => {
-  useHotkey("/", () => setIsOpen(prevState => !prevState))
-
-  const [isOpen, setIsOpen] = useState(false)
-
+export function ChatHelp() {
+  const [open, setOpen] = useState(false)
+  const { t, i18n } = useTranslation()
+  const title = t("research.ui.help")
+  const command = useCommandKey()
+  const shifted = command === "⌘" ? "⌘ ⇧" : "Ctrl Shift"
+  useHotkey("/", () => setOpen(prev => !prev))
   return (
-    <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
-      <DropdownMenuTrigger asChild>
-        <IconQuestionMark className="size-[24px] cursor-pointer rounded-full bg-primary p-0.5 text-secondary opacity-60 hover:opacity-50 lg:size-[30px] lg:p-1" />
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="flex items-center justify-between">
-          <div className="flex space-x-2">
-            <Link
-              className="cursor-pointer hover:opacity-50"
-              href="https://twitter.com/ChatbotUI"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <IconBrandX />
-            </Link>
-
-            <Link
-              className="cursor-pointer hover:opacity-50"
-              href="https://github.com/mckaywrigley/chatbot-ui"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <IconBrandGithub />
-            </Link>
-          </div>
-
-          <div className="flex space-x-2">
-            <Announcements />
-
-            <Link
-              className="cursor-pointer hover:opacity-50"
-              href="/help"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <IconHelpCircle size={24} />
-            </Link>
-          </div>
-        </DropdownMenuLabel>
-
-        <DropdownMenuSeparator />
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Show Help</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title={title}
+          aria-label={title}
+          className="workspace-icon"
+        >
+          <IconHelpCircle size={19} aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="workspace-popover"
+        align="end"
+        collisionPadding={12}
+        aria-label={title}
+      >
+        <h3>{title}</h3>
+        <p>{t("research.ui.helpTip")}</p>
+        <div className="workspace-guides">
+          <a
+            href={i18n.language?.startsWith("zh") ? "/zh/help" : "/en/help"}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <IconListCheck size={18} aria-hidden="true" />
+            {t("research.ui.guide")}
+            <IconExternalLink size={15} aria-hidden="true" />
+          </a>
+          <a
+            href="https://github.com/LostSirius/MentorOS/blob/main/docs/research-methods.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <IconBook2 size={18} aria-hidden="true" />
+            {t("research.ui.sources")}
+            <IconExternalLink size={15} aria-hidden="true" />
+          </a>
+        </div>
+        <dl className="workspace-keys">
+          {[
+            ["Enter", "research.load.send"],
+            ["Shift + Enter", "research.ui.newLine"],
+            [`${command} K`, "research.ui.quick"],
+            [`${shifted} E`, "research.ui.toggle"],
+            [`${shifted} O`, "research.load.newChat"],
+            [`${shifted} I`, "research.ui.modelSettings"],
+            [`${shifted} L`, "research.ui.focusChat"]
+          ].map(([key, label]) => (
+            <div key={key}>
+              <dt>{t(label)}</dt>
+              <dd>
+                <kbd>{key}</kbd>
+              </dd>
             </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              /
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Show Workspaces</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ;
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex w-[300px] justify-between">
-          <div>New Chat</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              O
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Focus Chat</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              L
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Toggle Files</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              F
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Toggle Retrieval</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              E
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Open Settings</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              I
-            </div>
-          </div>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem className="flex justify-between">
-          <div>Toggle Sidebar</div>
-          <div className="flex opacity-60">
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              ⌘
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              Shift
-            </div>
-            <div className="min-w-[30px] rounded border-DEFAULT p-1 text-center">
-              S
-            </div>
-          </div>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
   )
 }

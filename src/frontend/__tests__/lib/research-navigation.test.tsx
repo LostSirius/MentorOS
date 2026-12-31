@@ -112,7 +112,7 @@ it.each(["en", "zh"] as const)(
     skip.focus()
     fireEvent.click(skip)
     expect(screen.getByRole("heading", { name: title })).toHaveFocus()
-    expect(button(copy.modules.idea.short)).toHaveAttribute(
+    expect(button(copy.modules.idea.label)).toHaveAttribute(
       "aria-current",
       "page"
     )
@@ -255,7 +255,7 @@ it("keeps all eight selected labels above 4.5:1 in both palettes", () => {
   const view = render(nav("literature"))
   for (const { id } of RESEARCH_MODULES) {
     view.rerender(nav(id))
-    const current = button(en.research.modules[id].short)
+    const current = button(en.research.modules[id].label)
     expect(current).toHaveAttribute("aria-current", "page")
     for (const theme of ["", "dark:"]) {
       const [text, background] = ["text-", "bg-"].map(property => {

@@ -9,11 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A local guide and a sample preview in Settings → Backup. Restoring creates a separate copy only after confirmation.
+- Local module search with `Ctrl + K` or `⌘ K`, searchable archives and conversation history, and direct links to each module's results.
+- [Browser checks for the workbench](../src/frontend/__tests__/playwright-test/tests/interface.spec.ts), including draft continuity, individual image edits and microphone cleanup with simulated events.
 - [Research methods and sources](research-methods.md) for the eight modules and an [importable synthetic study](research-checks.md#demo) that can be inspected without a model key.
 - A production browser check covering a cited manuscript, table-driven charts, revision, backup recovery, keyboard navigation and responsive layouts.
 
 ### Changed
 
+- The workbench has separate research, split and chat views. Switching languages keeps the current editor mounted. The assistant offers editable questions for the selected module without reading the draft.
+- Desktop companions start in the toolbar unless a position was saved. Their profiles include six skin previews and return keyboard focus on close. Image annotations require an explicit save, and voice capture starts only after pressing the recording control.
+- Idea and review scores show the scale on each axis. Missing scores stay unscored. Short, single-series bar charts label the original values, and legends remain readable in dark mode.
 - Research archives retain input drafts, source bindings and author decisions. Changing the data or manuscript can invalidate earlier conclusions, charts and reviews.
 - Figure previews use the supplied table. The overview checks the current materials locally. Missing scores remain unscored.
 - Research tasks share model routing and response handling. The FastAPI service uses `claude-sonnet-4-6` when no Anthropic model is configured. Development and CI use Node.js 22.

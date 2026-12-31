@@ -25,7 +25,7 @@ function MiniBar({
 }) {
   return (
     <div className="flex items-center gap-1" title={label}>
-      <span className="w-3 shrink-0 text-[8px] opacity-80">{short}</span>
+      <span className="w-3 shrink-0 text-xs">{short}</span>
       <div
         className="h-1.5 flex-1 overflow-hidden rounded-full"
         style={{ background: track }}
@@ -79,15 +79,13 @@ export function PetStatsBar({
     >
       <div className="mb-1 flex items-center justify-between gap-1">
         <span
-          className="max-w-[70%] truncate rounded-full px-1.5 py-0.5 text-[9px] font-medium"
+          className="max-w-[70%] truncate rounded-full px-1.5 py-0.5 text-xs font-medium"
           style={{ background: theme.chipBg, color: theme.accent }}
           title={petName}
         >
           {petName}
         </span>
-        <span className="text-[9px]" style={{ color: theme.muted }}>
-          Lv.{profile.level}
-        </span>
+        <span className="text-xs">Lv.{profile.level}</span>
       </div>
       <div className="space-y-0.5">
         <MiniBar

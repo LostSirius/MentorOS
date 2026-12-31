@@ -15,7 +15,11 @@ import {
   ARCHIVE_STORAGE_KEY,
   listArchives
 } from "@/lib/research-archive"
-import { IconFileDownload, IconFileUpload } from "@tabler/icons-react"
+import {
+  IconBook2,
+  IconFileDownload,
+  IconFileUpload
+} from "@tabler/icons-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../ui/button"
@@ -45,6 +49,7 @@ export function ArchiveTransfer({
   // in both the displayed date and the title stored for the copy.
   const interpolation = { escapeValue: false }
   const file = useRef<HTMLInputElement>(null)
+  const confirmation = useRef<HTMLDivElement>(null)
   const selectId = useId()
   const [choices, setChoices] = useState<
     { id: string; title: string; updatedAt: string }[]
@@ -55,6 +60,9 @@ export function ArchiveTransfer({
   const [unreadable, setUnreadable] = useState(false)
   const [status, setStatus] = useState("")
   const [failure, setFailure] = useState("")
+  useEffect(() => {
+    if (pending) confirmation.current?.focus()
+  }, [pending])
   const refresh = useCallback(() => {
     try {
       const entries = listArchives().map(({ id, title, updatedAt }) => ({
@@ -113,15 +121,25 @@ export function ArchiveTransfer({
       setBusy(false)
     }
   }
-  const preview = async (input: File) => {
+  const preview = async (input: File | "sample") => {
     start()
     setPending(null)
     try {
-      if (input.size > BACKUP_LIMIT) throw new OversizeBackup()
-      setPending(parseArchiveBackup(await input.text()))
+      if (input === "sample") {
+        // Load the same public fixture as the documentation only on demand.
+        // Previewing never writes a record or switches the active archive.
+        const sample =
+          await import("../../../../docs/examples/mentoros-demo.json")
+        setPending(parseArchiveBackup(JSON.stringify(sample.default)))
+      } else {
+        if (input.size > BACKUP_LIMIT) throw new OversizeBackup()
+        setPending(parseArchiveBackup(await input.text()))
+      }
     } catch (error) {
       setFailure(
-        t(key + (error instanceof OversizeBackup ? "tooLarge" : "invalid"))
+        input === "sample"
+          ? t("research.ui.sampleError")
+          : t(key + (error instanceof OversizeBackup ? "tooLarge" : "invalid"))
       )
     } finally {
       setBusy(false)
@@ -212,18 +230,39 @@ export function ArchiveTransfer({
             if (source) void preview(source)
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy || unreadable}
-          onClick={() => file.current?.click()}
-        >
-          <IconFileUpload size={16} className="mr-2" />
-          {t(key + "choose")}
-        </Button>
+        <div className="archive-imports">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy || unreadable}
+            onClick={() => file.current?.click()}
+          >
+            <IconFileUpload size={16} aria-hidden="true" />
+            {t(key + "choose")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy || unreadable}
+            onClick={() => preview("sample")}
+          >
+            <IconBook2 size={16} aria-hidden="true" />
+            {t("research.ui.samplePreview")}
+          </Button>
+        </div>
+        <p className="text-xs leading-relaxed text-stone-500">
+          {t("research.ui.sampleHint")}
+        </p>
         {pending && (
-          <div className="space-y-2">
+          <div
+            ref={confirmation}
+            role="group"
+            aria-label={pending.title}
+            tabIndex={-1}
+            className="archive-confirmation space-y-2"
+          >
             <p className="break-words font-medium">{pending.title}</p>
             <p className="text-xs text-muted-foreground">
               {t(key + "summary", {

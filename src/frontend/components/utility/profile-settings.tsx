@@ -9,14 +9,16 @@ import { LLM_LIST_MAP } from "@/lib/models/llm/llm-list"
 import { supabase } from "@/lib/supabase/browser-client"
 import { OpenRouterLLM } from "@/types"
 import {
+  IconHelpCircle,
   IconKey,
   IconLogout,
+  IconX,
   IconSettings,
   IconUser
 } from "@tabler/icons-react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { FC, useContext, useRef, useState } from "react"
+import { FC, useContext, useId, useRef, useState } from "react"
 import { useUsernameAvailability } from "@/lib/hooks/use-username-availability"
 import type { TablesUpdate } from "@/supabase/types"
 import { UsernameInput } from "./username-input"
@@ -31,6 +33,7 @@ import { LimitDisplay } from "../ui/limit-display"
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger
@@ -50,7 +53,8 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   variant = "icon",
   defaultTab = "profile"
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const prefix = useId()
   const { agentStatus, refreshAgent } = useContext(CopilotContext)
   const {
     profile,
@@ -212,6 +216,30 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
   }
 
   const settingsLabel = t("research.nav.settings")
+  const sheetActions = (
+    <div className="flex items-center gap-1">
+      <a
+        className="workspace-icon"
+        href={i18n.language?.startsWith("zh") ? "/zh/help" : "/en/help"}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t("research.ui.guide")}
+        title={t("research.ui.guide")}
+      >
+        <IconHelpCircle size={19} aria-hidden="true" />
+      </a>
+      <button
+        type="button"
+        className="workspace-icon"
+        aria-label={t("research.ui.close")}
+        title={t("research.ui.close")}
+        onClick={() => changeOpen(false)}
+        disabled={saving || restoring}
+      >
+        <IconX size={20} aria-hidden="true" />
+      </button>
+    </div>
+  )
   const apiKeysLabel = t("research.settings.tabKeys")
 
   const trigger =
@@ -219,12 +247,10 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
       <button
         type="button"
         title={settingsLabel}
-        className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center text-gray-600 transition hover:bg-gray-100 dark:text-white/65 dark:hover:bg-white/[0.06]"
+        aria-label={settingsLabel}
+        className="workspace-icon"
       >
-        <IconSettings size={22} stroke={1.5} />
-        <span className="text-[10px] font-medium leading-tight">
-          {settingsLabel}
-        </span>
+        <IconSettings aria-hidden="true" size={19} stroke={1.7} />
       </button>
     ) : variant === "header" ? (
       <Button
@@ -233,7 +259,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
         variant="ghost"
         aria-label={apiKeysLabel}
         title={apiKeysLabel}
-        className="size-8 text-gray-500 hover:text-gray-800 dark:text-white/50 dark:hover:text-white/80"
+        className="workspace-icon"
       >
         <IconKey size={16} stroke={1.6} />
       </Button>
@@ -261,9 +287,9 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
     return (
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <Label>{label}</Label>
+          <Label htmlFor={`${prefix}-${field}`}>{label}</Label>
           {envFlag ? (
-            <span className="rounded-md bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-medium text-teal-800 dark:text-teal-300">
+            <span className="rounded-md bg-teal-500/10 px-1.5 py-0.5 text-xs font-medium text-teal-800 dark:text-teal-300">
               {t("research.settings.envDefault")}
             </span>
           ) : null}
@@ -274,6 +300,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               ? t("research.settings.envOverridePlaceholder")
               : placeholder || label
           }
+          id={`${prefix}-${field}`}
           type={inputType}
           aria-label={label}
           value={String(changes[field] ?? profile?.[field] ?? "")}
@@ -281,7 +308,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
           autoComplete="off"
         />
         {envFlag ? (
-          <p className="text-[11px] text-stone-500 dark:text-white/40">
+          <p className="text-xs text-stone-500 dark:text-white/40">
             {t("research.settings.envOverrideHint")}
           </p>
         ) : null}
@@ -293,9 +320,15 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
     return (
       <Sheet open={isOpen} onOpenChange={changeOpen}>
         <SheetTrigger asChild>{trigger}</SheetTrigger>
-        <SheetContent className="flex flex-col" side="left">
+        <SheetContent className="workspace-settings flex flex-col" side="left">
           <SheetHeader>
-            <SheetTitle>{t("research.settings.title")}</SheetTitle>
+            <div className="flex items-center justify-between">
+              <SheetTitle>{t("research.settings.title")}</SheetTitle>
+              {sheetActions}
+            </div>
+            <SheetDescription className="sr-only">
+              {t("research.ui.profilePurpose")}
+            </SheetDescription>
           </SheetHeader>
           <p className="mt-4 text-sm text-stone-600 dark:text-white/70">
             {t("research.settings.noProfile")}
@@ -313,30 +346,22 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
       <SheetTrigger asChild>{trigger}</SheetTrigger>
 
       <SheetContent
-        className="flex w-full flex-col justify-between sm:max-w-md"
+        className="workspace-settings flex w-full flex-col justify-between sm:max-w-lg"
         side="left"
         onKeyDown={handleKeyDown}
       >
-        <div className="grow overflow-auto pr-1">
-          <SheetHeader>
-            <SheetTitle className="flex items-center justify-between gap-2">
-              <span>{t("research.settings.title")}</span>
-              <Button
-                tabIndex={-1}
-                className="text-xs"
-                size="sm"
-                variant="ghost"
-                disabled={restoring}
-                onClick={handleSignOut}
-              >
-                <IconLogout className="mr-1" size={16} />
-                {t("research.settings.logout")}
-              </Button>
-            </SheetTitle>
-          </SheetHeader>
-
+        <SheetHeader>
+          <div className="flex items-center justify-between">
+            <SheetTitle>{t("research.settings.title")}</SheetTitle>
+            {sheetActions}
+          </div>
+          <SheetDescription className="sr-only">
+            {t("research.ui.profilePurpose")}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 grow overflow-auto pr-1">
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="mt-4 grid w-full grid-cols-3">
+            <TabsList className="workspace-settings-tabs sticky top-0 z-10 grid w-full grid-cols-3">
               <TabsTrigger className="px-1" value="keys" disabled={restoring}>
                 {t("research.settings.tabKeys")}
               </TabsTrigger>
@@ -375,7 +400,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                   {t("research.settings.agent.retry")}
                 </Button>
               </div>
-              <div className="rounded-xl border border-teal-600/20 bg-teal-500/[0.06] px-3 py-2.5 text-[12px] leading-relaxed text-stone-700 dark:border-teal-400/20 dark:bg-teal-400/5 dark:text-white/70">
+              <div className="rounded-xl border border-teal-600/20 bg-teal-500/[0.06] px-3 py-2.5 text-xs leading-relaxed text-stone-700 dark:border-teal-400/20 dark:bg-teal-400/5 dark:text-white/70">
                 <p>{t("research.settings.keysIntro")}</p>
                 <p className="mt-1.5 text-stone-500 dark:text-white/45">
                   {t("research.settings.keysEnvHint")}
@@ -386,7 +411,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               </div>
 
               <div className="space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
                   {t("research.settings.primaryProviders")}
                 </div>
                 {renderKeyInput(
@@ -414,7 +439,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               <div className="space-y-2">
                 <button
                   type="button"
-                  className="text-[12px] font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-300"
+                  className="text-xs font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-300"
                   onClick={() => setShowMoreProviders(v => !v)}
                 >
                   {showMoreProviders ? "− " : "+ "}
@@ -450,7 +475,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               <div className="space-y-2">
                 <button
                   type="button"
-                  className="text-[12px] font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-300"
+                  className="text-xs font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-300"
                   onClick={() => setShowAzureAdvanced(v => !v)}
                 >
                   {showAzureAdvanced ? "− " : "+ "}
@@ -462,14 +487,14 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-8 text-[11px]"
+                      className="h-8 text-xs"
                       onClick={() =>
                         patch({ use_azure_openai: !useAzureOpenai })
                       }
                     >
                       {useAzureOpenai
-                        ? "Switch to standard OpenAI"
-                        : "Switch to Azure OpenAI"}
+                        ? t("research.ui.azureOff")
+                        : t("research.ui.azureOn")}
                     </Button>
                     {useAzureOpenai ? (
                       <>
@@ -516,8 +541,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                       </>
                     ) : (
                       <p className="text-xs text-stone-500">
-                        Azure mode is off. Turn it on to enter endpoint and
-                        deployment names.
+                        {t("research.ui.azureInfo")}
                       </p>
                     )}
                   </div>
@@ -533,8 +557,11 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               />
 
               <div className="space-y-1">
-                <Label>{t("research.settings.picture")}</Label>
+                <Label htmlFor={prefix + "-picture"}>
+                  {t("research.settings.picture")}
+                </Label>
                 <ImagePicker
+                  id={prefix + "-picture"}
                   src={profileImageSrc}
                   image={profileImageFile}
                   height={50}
@@ -545,8 +572,11 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               </div>
 
               <div className="space-y-1">
-                <Label>{t("research.settings.displayName")}</Label>
+                <Label htmlFor={prefix + "-name"}>
+                  {t("research.settings.displayName")}
+                </Label>
                 <Input
+                  id={prefix + "-name"}
                   aria-label={t("research.settings.displayName")}
                   placeholder={t("research.settings.displayName")}
                   value={displayName}
@@ -573,11 +603,22 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                   limit={PROFILE_CONTEXT_MAX}
                 />
               </div>
+              <Button
+                type="button"
+                className="mt-4 text-sm"
+                size="sm"
+                variant="outline"
+                disabled={restoring || saving}
+                onClick={handleSignOut}
+              >
+                <IconLogout aria-hidden="true" className="mr-1" size={16} />
+                {t("research.settings.logout")}
+              </Button>
             </TabsContent>
           </Tabs>
         </div>
 
-        <div className="mt-4 flex items-center border-t border-stone-200 pt-4 dark:border-white/10">
+        <div className="flex items-center border-t border-stone-200 pt-4 dark:border-white/10">
           <div className="flex items-center gap-2">
             <ThemeSwitcher />
           </div>
@@ -602,6 +643,7 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
               </Button>
               <Button
                 ref={buttonRef}
+                className="workspace-save"
                 disabled={saving || !check.canSave}
                 onClick={handleSave}
               >

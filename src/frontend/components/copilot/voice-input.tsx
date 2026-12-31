@@ -1,6 +1,9 @@
 "use client"
 
 import { CopilotContext } from "@/context/copilot-context"
+import { ChatPanelVisible } from "@/context/workspace-view"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { useTranslation } from "react-i18next"
 import { ChatDraftContext } from "@/context/chat-draft-context"
 import {
   IconMicrophone,
@@ -14,6 +17,7 @@ import { toast } from "sonner"
 const WAVEFORM_BARS = 24
 
 interface SpeechRecognitionEvent {
+  resultIndex: number
   results: SpeechRecognitionResultList
 }
 
@@ -50,6 +54,8 @@ export const VoiceInputButton: FC = () => {
   const { isVoiceActive, setIsVoiceActive, voiceBullets, setVoiceBullets } =
     useContext(CopilotContext)
   const { setUserInput } = useContext(ChatDraftContext)
+  const { t } = useTranslation()
+  const visible = useContext(ChatPanelVisible)
 
   const [waveformData, setWaveformData] = useState<number[]>(
     Array(WAVEFORM_BARS).fill(0)
@@ -83,6 +89,8 @@ export const VoiceInputButton: FC = () => {
 
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.onresult = null
+        recognitionRef.current.onerror = null
         recognitionRef.current.onend = null
         recognitionRef.current.stop()
       } catch {
@@ -115,6 +123,12 @@ export const VoiceInputButton: FC = () => {
   }, [setIsVoiceActive])
 
   useEffect(() => stopAll, [stopAll])
+  useEffect(() => {
+    if (!visible && isExpanded) {
+      stopAll()
+      setIsExpanded(false)
+    }
+  }, [isExpanded, visible, stopAll])
 
   const animateWaveform = useCallback(() => {
     if (!analyserRef.current) return
@@ -156,21 +170,19 @@ export const VoiceInputButton: FC = () => {
         return true
       } catch {
         if (captureId.current === id) {
-          toast.error(
-            "Unable to open the microphone. Check the input device and its permissions."
-          )
+          toast.error(t("research.ui.voice.noMic"))
           stopAll()
         }
         return false
       }
     },
-    [animateWaveform, stopAll]
+    [animateWaveform, stopAll, t]
   )
 
   const startRecognition = useCallback(() => {
     const SpeechRecognitionCtor = getSpeechRecognition()
     if (!SpeechRecognitionCtor) {
-      toast.error("Speech recognition is not supported in this browser.")
+      toast.error(t("research.ui.voice.noSpeech"))
       stopAll()
       return
     }
@@ -185,7 +197,8 @@ export const VoiceInputButton: FC = () => {
       let interim = ""
       let final = ""
 
-      for (let i = 0; i < results.length; i++) {
+      // Continuous recognition includes old final results in each event.
+      for (let i = event.resultIndex ?? 0; i < results.length; i++) {
         const transcript = results[i][0].transcript
         if (results[i].isFinal) {
           final += transcript + " "
@@ -215,7 +228,7 @@ export const VoiceInputButton: FC = () => {
       if (event.error === "aborted") {
         return
       }
-      toast.error(`Speech recognition error: ${event.error}`)
+      toast.error(t("research.ui.voice.error", { reason: event.error }))
       stopAll()
     }
 
@@ -234,27 +247,28 @@ export const VoiceInputButton: FC = () => {
     try {
       recognition.start()
     } catch (err: any) {
-      toast.error("Failed to start speech recognition: " + err.message)
+      toast.error(t("research.ui.voice.error", { reason: err.message }))
       stopAll()
     }
-  }, [setVoiceBullets, stopAll])
+  }, [setVoiceBullets, stopAll, t])
 
-  const toggleVoice = async () => {
-    if (isVoiceActive) {
-      stopAll()
-    } else {
-      setIsVoiceActive(true)
-      setIsExpanded(true)
-      if (!useManualMode && hasSpeechApi) {
-        const id = ++captureId.current
-        if ((await startAudioCapture(id)) && captureId.current === id)
-          startRecognition()
-      }
-    }
+  const changeOpen = (next: boolean) => {
+    if (!next) stopAll()
+    setIsExpanded(next)
   }
 
-  const sendToChat = (text: string) => {
-    setUserInput(text)
+  const toggleVoice = async () => {
+    if (isVoiceActive) return stopAll()
+    if (!hasSpeechApi || useManualMode) return
+    const id = ++captureId.current
+    setIsVoiceActive(true)
+    if ((await startAudioCapture(id)) && captureId.current === id)
+      startRecognition()
+  }
+
+  const insert = (text: string) => {
+    setUserInput(previous => (previous ? previous + "\n" + text : text))
+    changeOpen(false)
   }
 
   const addManualBullet = () => {
@@ -264,166 +278,167 @@ export const VoiceInputButton: FC = () => {
     setManualInput("")
   }
 
+  const title = t("research.ui.voice.open")
+  const manual = !hasSpeechApi || useManualMode
   return (
-    <div className="relative">
-      <button
-        className={`flex size-[30px] items-center justify-center rounded p-1 transition-colors ${
-          isVoiceActive
-            ? "bg-rose-500 text-white"
-            : "text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white/70"
-        }`}
-        onClick={toggleVoice}
-        title={isVoiceActive ? "Stop voice capture" : "Start voice capture"}
+    <Popover open={visible && isExpanded} onOpenChange={changeOpen}>
+      <PopoverTrigger asChild>
+        <button
+          className="workspace-icon"
+          type="button"
+          title={title}
+          aria-label={title}
+        >
+          <IconMicrophone size={18} aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="workspace-popover voice-notes"
+        aria-label={title}
+        side="top"
+        align="end"
+        collisionPadding={12}
       >
-        {isVoiceActive ? (
-          <IconMicrophoneOff size={18} />
-        ) : (
-          <IconMicrophone size={18} />
-        )}
-      </button>
-
-      {isExpanded ? (
-        <div className="absolute bottom-full right-0 z-50 mb-3 w-80 rounded-xl border border-gray-200 bg-white/95 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#111118]/95">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div
-                className={`size-2 rounded-full ${isVoiceActive ? "animate-pulse bg-rose-500" : "bg-gray-300 dark:bg-white/30"}`}
-              />
-              <span className="text-xs font-medium text-gray-700 dark:text-white/80">
-                {isVoiceActive
-                  ? useManualMode
-                    ? "Manual Input"
-                    : "Listening — Live"
-                  : "Voice Capture Paused"}
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              {hasSpeechApi && (
-                <button
-                  type="button"
-                  className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
-                  onClick={() => {
-                    setUseManualMode(!useManualMode)
-                    if (isVoiceActive && !useManualMode) {
-                      stopAll()
-                    }
-                  }}
-                  title={
-                    useManualMode ? "Switch to voice" : "Switch to keyboard"
-                  }
-                >
-                  <IconKeyboard size={14} />
-                </button>
-              )}
+        <div className="mb-3 flex items-center justify-between">
+          <strong className="text-sm">{title}</strong>
+          <div className="flex items-center">
+            {hasSpeechApi && (
               <button
                 type="button"
-                className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white"
+                className="workspace-action"
                 onClick={() => {
                   stopAll()
-                  setIsExpanded(false)
+                  setUseManualMode(previous => !previous)
                 }}
               >
-                <IconX size={14} />
+                {manual ? (
+                  <IconMicrophone size={16} aria-hidden="true" />
+                ) : (
+                  <IconKeyboard size={16} aria-hidden="true" />
+                )}
+                {t(
+                  manual ? "research.ui.voice.speak" : "research.ui.voice.type"
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="workspace-icon"
+              onClick={() => changeOpen(false)}
+              aria-label={t("research.ui.close")}
+            >
+              <IconX size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        {manual ? (
+          <div className="space-y-2">
+            {!hasSpeechApi && <p>{t("research.ui.voice.noSpeech")}</p>}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm"
+                placeholder={t("research.ui.voice.note")}
+                aria-label={t("research.ui.voice.note")}
+                value={manualInput}
+                onChange={e => setManualInput(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    addManualBullet()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="workspace-action"
+                onClick={addManualBullet}
+                disabled={!manualInput.trim()}
+              >
+                {t("research.ui.voice.add")}
               </button>
             </div>
           </div>
-
-          {!hasSpeechApi || useManualMode ? (
-            <div className="mb-3 space-y-2">
-              {!hasSpeechApi && (
-                <p className="text-[10px] text-amber-400/80">
-                  Speech recognition not available. Use keyboard input instead.
-                </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={toggleVoice}
+              className="workspace-action w-full"
+              aria-pressed={isVoiceActive}
+            >
+              {isVoiceActive ? (
+                <IconMicrophoneOff size={18} aria-hidden="true" />
+              ) : (
+                <IconMicrophone size={18} aria-hidden="true" />
               )}
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 placeholder:text-gray-400 focus:border-violet-500/30 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white/80 dark:placeholder:text-white/30"
-                  placeholder="Type an idea and press Enter..."
-                  value={manualInput}
-                  onChange={e => setManualInput(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") addManualBullet()
-                  }}
-                />
-                <button
-                  type="button"
-                  className="rounded-lg bg-violet-500/20 px-3 py-2 text-xs font-medium text-violet-300 transition-colors hover:bg-violet-500/30"
-                  onClick={addManualBullet}
+              {t(
+                isVoiceActive
+                  ? "research.ui.voice.stop"
+                  : "research.ui.voice.start"
+              )}
+            </button>
+            {isVoiceActive && (
+              <>
+                <div
+                  className="my-2 flex h-10 items-center justify-center gap-0.5 motion-reduce:hidden"
+                  aria-hidden="true"
                 >
-                  Add
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {isVoiceActive && (
-                <div className="mb-3 flex h-12 items-end justify-center gap-[2px] rounded-lg bg-gray-100 px-3 py-2 dark:bg-white/5">
                   {waveformData.map((value, i) => (
                     <div
                       key={i}
-                      className="w-[4px] rounded-full bg-gradient-to-t from-violet-500 to-cyan-400"
-                      style={{
-                        minHeight: "2px",
-                        height: `${Math.max(4, value * 100)}%`
-                      }}
+                      className="w-1 rounded-full bg-[var(--brand)]"
+                      style={{ height: `${Math.max(4, value * 100)}%` }}
                     />
                   ))}
                 </div>
-              )}
+                <p role="status">
+                  {currentPhrase || t("research.ui.voice.live")}
+                </p>
+              </>
+            )}
+          </>
+        )}
 
-              {currentPhrase && (
-                <div className="mb-2 rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2">
-                  <span className="text-xs text-gray-600 dark:text-white/70">
-                    {currentPhrase}
+        {voiceBullets.length ? (
+          <>
+            <ul className="mt-3 max-h-48 space-y-2 overflow-y-auto">
+              {voiceBullets.map((bullet, index) => (
+                <li key={index} className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 grow [overflow-wrap:anywhere]">
+                    {bullet}
                   </span>
-                  <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-violet-400" />
-                </div>
-              )}
-            </>
-          )}
-
-          <div className="max-h-36 space-y-1.5 overflow-y-auto">
-            {voiceBullets.map((bullet, index) => (
-              <div
-                key={`${index}-${bullet.slice(0, 24)}`}
-                className="group flex items-start gap-2 rounded-md px-2 py-1 transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
-              >
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-cyan-400" />
-                <span className="flex-1 text-[11px] leading-relaxed text-gray-600 dark:text-white/60">
-                  {bullet}
-                </span>
-                <button
-                  type="button"
-                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-gray-400 opacity-0 transition-all hover:bg-violet-500/20 hover:text-violet-600 group-hover:opacity-100 dark:text-white/30 dark:hover:text-violet-300"
-                  onClick={() => sendToChat(bullet)}
-                >
-                  Send
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {voiceBullets.length > 0 && (
-            <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    className="workspace-action"
+                    onClick={() => insert(bullet)}
+                  >
+                    {t("research.ui.voice.insert")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="flex-1 rounded-lg bg-violet-500/20 py-1.5 text-xs font-medium text-violet-300 transition-colors hover:bg-violet-500/30"
-                onClick={() => sendToChat(voiceBullets.join("\n• "))}
+                className="workspace-action grow"
+                onClick={() => insert(voiceBullets.join("\n• "))}
               >
-                Send All
+                {t("research.ui.voice.all")}
               </button>
               <button
                 type="button"
-                className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-600 dark:bg-white/5 dark:text-white/40 dark:hover:bg-white/10 dark:hover:text-white/60"
+                className="workspace-action"
                 onClick={() => setVoiceBullets([])}
               >
-                Clear
+                {t("research.ui.voice.clear")}
               </button>
             </div>
-          )}
-        </div>
-      ) : null}
-    </div>
+          </>
+        ) : (
+          <p className="mt-3">{t("research.ui.voice.empty")}</p>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }

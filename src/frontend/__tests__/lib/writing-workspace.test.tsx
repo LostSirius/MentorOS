@@ -178,7 +178,7 @@ it("keeps notes per archive, omits stale observations and preserves original pro
   render(<Harness record={{ ...attached, ideaConfirmedAt: "withdrawn" }} />)
   change(
     screen.getByRole("textbox", {
-      name: "research.writing.materialsPlaceholder"
+      name: "research.ui.writingSeed"
     }),
     "Notes only"
   )

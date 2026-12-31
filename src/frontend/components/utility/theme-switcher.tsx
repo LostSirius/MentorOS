@@ -1,32 +1,21 @@
 import { IconMoon, IconSun } from "@tabler/icons-react"
 import { useTheme } from "next-themes"
-import { FC } from "react"
-import { SIDEBAR_ICON_SIZE } from "../sidebar/sidebar-switcher"
-import { Button } from "../ui/button"
+import { useTranslation } from "react-i18next"
 
-interface ThemeSwitcherProps {}
-
-export const ThemeSwitcher: FC<ThemeSwitcherProps> = () => {
-  const { setTheme, theme } = useTheme()
-
-  const handleChange = (theme: "dark" | "light") => {
-    localStorage.setItem("theme", theme)
-
-    setTheme(theme)
-  }
-
+export function ThemeSwitcher() {
+  const { t } = useTranslation()
+  const { resolvedTheme, setTheme } = useTheme()
+  const name = t("research.ui.theme")
   return (
-    <Button
-      className="flex cursor-pointer space-x-2"
-      variant="ghost"
-      size="icon"
-      onClick={() => handleChange(theme === "light" ? "dark" : "light")}
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      className="workspace-icon"
+      onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}
     >
-      {theme === "dark" ? (
-        <IconMoon size={SIDEBAR_ICON_SIZE} />
-      ) : (
-        <IconSun size={SIDEBAR_ICON_SIZE} />
-      )}
-    </Button>
+      <IconSun size={19} aria-hidden="true" className="hidden dark:block" />
+      <IconMoon size={18} aria-hidden="true" className="dark:hidden" />
+    </button>
   )
 }

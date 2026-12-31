@@ -1,77 +1,191 @@
-import { useChatHandler } from "@/components/chat/chat-hooks/use-chat-handler"
+import { ChatDraftContext } from "@/context/chat-draft-context"
+import { ChatPanelVisible } from "@/context/workspace-view"
 import { ChatbotUIContext } from "@/context/context"
-import { IconInfoCircle, IconMessagePlus } from "@tabler/icons-react"
-import { FC, useContext } from "react"
-import { WithTooltip } from "../ui/with-tooltip"
+import useHotkey from "@/lib/hooks/use-hotkey"
+import {
+  IconCheck,
+  IconHistory,
+  IconInfoCircle,
+  IconMessagePlus
+} from "@tabler/icons-react"
+import { useRouter } from "next/navigation"
+import { useContext, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { useChatHandler } from "./chat-hooks/use-chat-handler"
 
-interface ChatSecondaryButtonsProps {}
-
-export const ChatSecondaryButtons: FC<ChatSecondaryButtonsProps> = ({}) => {
-  const { selectedChat } = useContext(ChatbotUIContext)
-
+export function ChatSecondaryButtons() {
+  const { t, i18n } = useTranslation()
+  const {
+    chats,
+    selectedWorkspace,
+    selectedChat,
+    isGenerating,
+    newMessageFiles,
+    newMessageImages
+  } = useContext(ChatbotUIContext)
+  const { userInput } = useContext(ChatDraftContext)
   const { handleNewChat } = useChatHandler()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const router = useRouter()
+  const canLeave = () => {
+    if (isGenerating) return false
+    const dirty =
+      userInput ||
+      newMessageImages.length ||
+      newMessageFiles.length ||
+      document.querySelector(".chat-transcript textarea")
+    return !dirty || window.confirm(t("research.ui.leaveChat"))
+  }
+  const newChat = () => {
+    if (canLeave()) void handleNewChat()
+  }
+  const panelVisible = useContext(ChatPanelVisible)
+  useHotkey("o", newChat, panelVisible)
+  const history = t("research.ui.history")
+  const info = t("research.ui.info")
+  const visible = open
+    ? chats
+        .filter(
+          c =>
+            c.workspace_id === selectedWorkspace?.id &&
+            c.name
+              .toLocaleLowerCase()
+              .includes(query.trim().toLocaleLowerCase())
+        )
+        .sort((a, b) =>
+          (b.updated_at || b.created_at).localeCompare(
+            a.updated_at || a.created_at
+          )
+        )
+    : []
+  const yn = (value: boolean) => t(value ? "research.ui.on" : "research.ui.off")
 
   return (
     <>
       {selectedChat && (
-        <>
-          <WithTooltip
-            delayDuration={200}
-            display={
-              <div>
-                <div className="text-xl font-bold">Chat Info</div>
-
-                <div className="mx-auto mt-2 max-w-xs space-y-2 sm:max-w-sm md:max-w-md lg:max-w-lg">
-                  <div>Model: {selectedChat.model}</div>
-                  <div>Prompt: {selectedChat.prompt}</div>
-
-                  <div>Temperature: {selectedChat.temperature}</div>
-                  <div>Context Length: {selectedChat.context_length}</div>
-
-                  <div>
-                    Profile Context:{" "}
-                    {selectedChat.include_profile_context
-                      ? "Enabled"
-                      : "Disabled"}
-                  </div>
-                  <div>
-                    {" "}
-                    Workspace Instructions:{" "}
-                    {selectedChat.include_workspace_instructions
-                      ? "Enabled"
-                      : "Disabled"}
-                  </div>
-
-                  <div>
-                    Embeddings Provider: {selectedChat.embeddings_provider}
-                  </div>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              className="workspace-icon"
+              type="button"
+              title={info}
+              aria-label={info}
+            >
+              <IconInfoCircle size={18} aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="workspace-popover"
+            align="end"
+            collisionPadding={12}
+            aria-label={info}
+          >
+            <h3>{info}</h3>
+            <dl className="chat-info">
+              {[
+                ["model", selectedChat.model],
+                ["temperature", selectedChat.temperature],
+                ["context", selectedChat.context_length],
+                ["profile", yn(selectedChat.include_profile_context)],
+                [
+                  "instructions",
+                  yn(selectedChat.include_workspace_instructions)
+                ],
+                ["embeddings", selectedChat.embeddings_provider],
+                ["prompt", selectedChat.prompt || "—"]
+              ].map(([key, value]) => (
+                <div key={key}>
+                  <dt>{t(`research.ui.parameters.${key}`)}</dt>
+                  <dd>{value}</dd>
                 </div>
-              </div>
-            }
-            trigger={
-              <div className="mt-1">
-                <IconInfoCircle
-                  className="cursor-default hover:opacity-50"
-                  size={24}
-                />
-              </div>
-            }
+              ))}
+            </dl>
+          </PopoverContent>
+        </Popover>
+      )}
+      <Popover
+        open={open}
+        onOpenChange={next => {
+          setOpen(next)
+          if (!next) setQuery("")
+        }}
+      >
+        <PopoverTrigger asChild>
+          <button
+            className="workspace-icon"
+            title={history}
+            type="button"
+            aria-label={history}
+          >
+            <IconHistory size={19} aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          className="workspace-popover"
+          align="end"
+          collisionPadding={12}
+          aria-label={history}
+        >
+          <h3>{history}</h3>
+          <input
+            type="search"
+            placeholder={t("research.ui.searchChats")}
+            aria-label={t("research.ui.searchChats")}
+            value={query}
+            onChange={e => setQuery(e.target.value)}
           />
-
-          <WithTooltip
-            delayDuration={200}
-            display={<div>Start a new chat</div>}
-            trigger={
-              <div className="mt-1">
-                <IconMessagePlus
-                  className="cursor-pointer hover:opacity-50"
-                  size={24}
-                  onClick={handleNewChat}
-                />
-              </div>
-            }
-          />
-        </>
+          {visible.length ? (
+            <ul className="chat-choices">
+              {visible.map(chat => (
+                <li key={chat.id}>
+                  <button
+                    type="button"
+                    aria-current={chat.id === selectedChat?.id || undefined}
+                    disabled={isGenerating}
+                    onClick={() => {
+                      if (chat.id !== selectedChat?.id) {
+                        if (!canLeave()) return
+                        const locale = i18n.language.startsWith("zh")
+                          ? "/zh"
+                          : ""
+                        router.push(
+                          `${locale}/${chat.workspace_id}/chat/${encodeURIComponent(chat.id)}`
+                        )
+                      }
+                      setOpen(false)
+                      setQuery("")
+                    }}
+                  >
+                    <span className="truncate" title={chat.name}>
+                      {chat.name}
+                    </span>
+                    {chat.id === selectedChat?.id && (
+                      <IconCheck size={16} aria-hidden="true" />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              {t(query ? "research.ui.noChatMatch" : "research.ui.noHistory")}
+            </p>
+          )}
+        </PopoverContent>
+      </Popover>
+      {selectedChat && (
+        <button
+          className="workspace-icon"
+          type="button"
+          onClick={newChat}
+          disabled={isGenerating}
+          aria-label={t("research.load.newChat")}
+          title={t("research.load.newChat")}
+        >
+          <IconMessagePlus size={19} aria-hidden="true" />
+        </button>
       )}
     </>
   )

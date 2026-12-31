@@ -1,6 +1,8 @@
 "use client"
 
 import { FC, ReactNode } from "react"
+import { IconArrowUp } from "@tabler/icons-react"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
 /** Use a real outline so forced-color modes can also show keyboard focus. */
@@ -14,21 +16,33 @@ export const ModulePageShell: FC<{
   /** Extra class on the inner max-width column */
   contentClassName?: string
 }> = ({ children, className, contentClassName }) => {
+  const { t } = useTranslation()
   return (
     <div
       className={cn(
-        "relative size-full min-h-0 scroll-py-4 overflow-y-auto bg-[#f7f6f2] dark:bg-[#0b0d10]",
+        "research-page relative size-full min-h-0 scroll-py-4 overflow-y-auto",
         className
       )}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_at_top,_rgba(13,148,136,0.10),_transparent_58%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(45,212,191,0.07),_transparent_55%)]" />
       <div
         className={cn(
-          "relative mx-auto w-full max-w-6xl px-5 pb-16 pt-7 [container-type:inline-size] [overflow-wrap:anywhere] sm:px-7 lg:px-8",
+          "research-content relative mx-auto w-full max-w-6xl [container-type:inline-size] [overflow-wrap:anywhere]",
           contentClassName
         )}
       >
         {children}
+        <button
+          type="button"
+          className="research-jump research-back"
+          onClick={event => {
+            const page = event.currentTarget.closest(".research-page")
+            page?.querySelector("h1")?.focus({ preventScroll: true })
+            page?.scrollTo({ top: 0 })
+          }}
+        >
+          <IconArrowUp aria-hidden="true" size={15} />
+          {t("research.ui.backToStart")}
+        </button>
       </div>
     </div>
   )

@@ -40,29 +40,26 @@ const noSnapshot = () => undefined
 const noSubscription = () => () => {}
 
 function readinessTone(light: OverviewState["readiness"]) {
-  if (light === "red") return "bg-rose-700 text-white"
-  if (light === "yellow") return "bg-amber-500 text-stone-950"
-  return "bg-emerald-700 text-white"
+  return gateTone(
+    light === "red" ? "BLOCK" : light === "yellow" ? "WARN" : "CLEAR"
+  )
 }
 
 function gateTone(sev: GateSeverity) {
   if (sev === "BLOCK")
-    return "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+    return "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200"
   if (sev === "WARN")
-    return "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+    return "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200"
   if (sev === "CLEAR")
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+    return "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+  return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
 }
 
-function statusTone(st: ModulePipelineStatus) {
-  if (st === "ready")
-    return "border-emerald-600/35 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200"
-  if (st === "blocked")
-    return "border-rose-600/35 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
-  if (st === "partial")
-    return "border-amber-600/35 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-white/55"
+const pipelineTones: Record<ModulePipelineStatus, GateSeverity> = {
+  ready: "CLEAR",
+  blocked: "BLOCK",
+  partial: "WARN",
+  empty: "INFO"
 }
 
 interface OverviewResearchPageProps {
@@ -234,26 +231,25 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
       state.gaps.find(g => a.moduleId === g.cta && a.label === g.message) ?? []
   )
   const remaining = state.gaps.filter(g => !next.includes(g))
+  const block = state.gaps.filter(g => g.severity === "BLOCK").length
+  const warn = state.gaps.filter(g => g.severity === "WARN").length
   const issueButton = (g: GapItem) => (
-    <li key={g.id} className="min-w-0">
+    <li key={g.id}>
       <button
         type="button"
         onClick={() => onNavigate(g.cta ?? g.moduleId)}
-        className={
-          RESEARCH_FOCUS +
-          " flex h-full w-full items-start gap-2 rounded-xl border px-3 py-2.5 text-left text-sm hover:brightness-95 dark:hover:brightness-110 " +
-          gateTone(g.severity)
-        }
+        className={RESEARCH_FOCUS + " overview-issue"}
       >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide">
-            {t("research.modules." + g.moduleId + ".short")} · {g.severity}
-          </span>
-          <span className="mt-1 block break-words leading-snug">
-            {g.message}
-          </span>
+        <span
+          className={`rounded-md px-2 py-1 text-xs font-semibold ${gateTone(g.severity)}`}
+        >
+          {t("research.ui.severity." + g.severity)}
         </span>
-        <IconArrowUpRight size={15} className="mt-0.5 shrink-0" aria-hidden />
+        <span className="text-sm font-semibold">
+          {t("research.modules." + (g.cta ?? g.moduleId) + ".short")}
+        </span>
+        <span className="overview-issue-text">{g.message}</span>
+        <IconArrowUpRight size={16} aria-hidden />
       </button>
     </li>
   )
@@ -263,14 +259,16 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
       <ModulePageHeader
         moduleId="overview"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.overview.badge")}
           >
-            <IconMap2 size={12} />
-            {t("research.overview.badge")}
-          </div>
+            <IconMap2 size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.overview.title")}
+        hasResults={hasWork}
         subtitle={t("research.overview.subtitle")}
         actions={
           <>
@@ -314,6 +312,11 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
           >
             {t("research.overview.nextTitle")}
           </h2>
+          {block + warn > 0 && (
+            <p className="mt-1 text-sm text-stone-700">
+              {t("research.ui.issueCounts", { block, warn })}
+            </p>
+          )}
           <p className="mt-0.5 text-xs text-stone-600 dark:text-white/60">
             {t(
               state.gaps.length
@@ -321,9 +324,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                 : "research.overview.gapsClear"
             )}
           </p>
-          <ul className="mt-3 grid gap-2 pane-sm:grid-cols-2 pane-lg:grid-cols-3">
-            {next.map(issueButton)}
-          </ul>
+          <ul className="overview-issues mt-3">{next.map(issueButton)}</ul>
           {remaining.length > 0 && (
             <details
               className="mt-2"
@@ -337,7 +338,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
               >
                 {t("research.overview.gapsTitle")} ({remaining.length})
               </summary>
-              <ul className="mt-1 grid gap-2 pane-sm:grid-cols-2 pane-lg:grid-cols-3">
+              <ul className="overview-issues mt-1">
                 {remaining.map(issueButton)}
               </ul>
             </details>
@@ -346,7 +347,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
       )}
 
       {/* Pipeline */}
-      <section className="mt-8">
+      <section className="mt-6">
         <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
           {t("research.overview.pipelineTitle")}
         </h2>
@@ -363,16 +364,18 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                   type="button"
                   onClick={() => clickable && onNavigate(id)}
                   disabled={!clickable}
-                  className={`${RESEARCH_FOCUS} flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${statusTone(st)} ${clickable ? "cursor-pointer hover:brightness-110" : "cursor-default opacity-90"}`}
+                  className={`${RESEARCH_FOCUS} overview-stage flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${clickable ? "cursor-pointer" : "cursor-default"}`}
                 >
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-black/10 text-[11px] font-semibold tabular-nums dark:bg-white/10">
+                  <span
+                    className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums ${gateTone(pipelineTones[st])}`}
+                  >
                     {i + 1}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold leading-tight">
+                    <span className="block text-sm font-semibold leading-tight">
                       {t(`research.modules.${id}.short`)}
                     </span>
-                    <span className="mt-0.5 block text-[11px] font-medium capitalize leading-tight opacity-80">
+                    <span className="mt-0.5 block text-xs font-medium capitalize leading-tight text-stone-600">
                       {t(`research.overview.status.${st}`)}
                     </span>
                   </span>
@@ -384,6 +387,10 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
       </section>
 
       <div
+        id="research-output-overview"
+        tabIndex={-1}
+        role="region"
+        aria-label={t("research.ui.jump.overview")}
         className={
           "mt-8 grid gap-6 " +
           (state.scores.length ? "pane-lg:grid-cols-2" : "")
@@ -402,7 +409,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
           </p>
           {empty ? (
             <div className="mt-3 rounded-xl border border-dashed border-stone-300 bg-white/60 px-4 py-8 text-center dark:border-white/15 dark:bg-white/[0.03]">
-              <p className="text-sm text-stone-600 dark:text-white/55">
+              <p className="text-sm text-stone-600 dark:text-white/70">
                 {t("research.overview.emptyPassport")}
               </p>
               <button
@@ -410,7 +417,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                 onClick={() => onNavigate("literature")}
                 className={
                   RESEARCH_FOCUS +
-                  " mt-3 inline-flex rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+                  " mt-3 research-primary inline-flex items-center rounded-lg px-4 py-2 text-sm"
                 }
               >
                 {t("research.overview.ctaStartLit")}
@@ -429,13 +436,13 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                     }
                   >
                     <div className="min-w-0">
-                      <div className="text-[10px] font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
+                      <div className="text-xs font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {materialName(p.kind, locale === "zh")}
                       </div>
-                      <div className="truncate text-sm font-medium text-stone-800 dark:text-white/85">
+                      <div className="line-clamp-2 text-sm font-medium text-stone-800 dark:text-white/85">
                         {p.title}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-stone-600 dark:text-white/65">
+                      <div className="mt-0.5 text-xs text-stone-600 dark:text-white/65">
                         {p.createdAt ? (
                           <time dateTime={p.createdAt}>
                             {new Date(p.createdAt).toLocaleString(
@@ -448,9 +455,9 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                       </div>
                     </div>
                     <span
-                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${gateTone(p.gateSummary)}`}
+                      className={`shrink-0 rounded-md px-2 py-1 text-xs font-semibold ${gateTone(p.gateSummary)}`}
                     >
-                      {p.gateSummary}
+                      {t("research.ui.severity." + p.gateSummary)}
                     </span>
                   </button>
                 </li>
@@ -476,7 +483,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
                     " rounded-lg border border-teal-700/15 bg-teal-50/80 px-3 py-2 text-left transition hover:border-teal-700/30 hover:bg-teal-50 dark:border-teal-400/20 dark:bg-teal-400/10 dark:hover:border-teal-400/35 dark:hover:bg-teal-400/15"
                   }
                 >
-                  <div className="text-[10px] font-medium uppercase tracking-wide text-teal-800 dark:text-teal-200">
+                  <div className="text-xs font-medium uppercase tracking-wide text-teal-800 dark:text-teal-200">
                     {s.label}
                   </div>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums text-stone-900 dark:text-white">
@@ -505,7 +512,7 @@ export const OverviewResearchPage: FC<OverviewResearchPageProps> = ({
             " mt-2 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800 placeholder:text-stone-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/85 dark:placeholder:text-white/60"
           }
         />
-        <p className="mt-1.5 text-[11px] text-stone-600 dark:text-white/65">
+        <p className="mt-1.5 text-xs text-stone-600 dark:text-white/65">
           {t("research.overview.aggregateNote")}
         </p>
       </section>

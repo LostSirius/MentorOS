@@ -1,5 +1,6 @@
 import { ChatbotUIContext } from "@/context/context"
 import { ChatDraftContext } from "@/context/chat-draft-context"
+import { ChatPanelVisible } from "@/context/workspace-view"
 import useHotkey from "@/lib/hooks/use-hotkey"
 import { LLM_LIST } from "@/lib/models/llm/llm-list"
 import { cn } from "@/lib/utils"
@@ -10,12 +11,13 @@ import {
   IconSend
 } from "@tabler/icons-react"
 import Image from "next/image"
-import { FC, useContext, useEffect, useRef, useState } from "react"
+import { FC, useContext, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Input } from "../ui/input"
 import { TextareaAutosize } from "../ui/textarea-autosize"
 import { VoiceInputButton } from "../copilot/voice-input"
+import { ChatSettings } from "./chat-settings"
 import { ChatCommandInput } from "./chat-command-input"
 import { ChatFilesDisplay } from "./chat-files-display"
 import { useChatHandler } from "./chat-hooks/use-chat-handler"
@@ -28,16 +30,13 @@ interface ChatInputProps {}
 export const ChatInput: FC<ChatInputProps> = ({}) => {
   const { t } = useTranslation()
 
-  useHotkey("l", () => {
-    handleFocusChatInput()
-  })
+  const panelVisible = useContext(ChatPanelVisible)
 
   const [isTyping, setIsTyping] = useState<boolean>(false)
 
   const {
     chatMessages,
     isGenerating,
-    selectedPreset,
     selectedAssistant,
     chatSettings,
     selectedTools,
@@ -68,6 +67,7 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
     handleStopMessage,
     handleFocusChatInput
   } = useChatHandler()
+  useHotkey("l", handleFocusChatInput, panelVisible)
 
   const { handleInputChange } = usePromptAndCommand()
 
@@ -79,12 +79,6 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
   } = useChatHistoryHandler()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (window.matchMedia?.("(pointer: coarse)").matches) return
-    const timer = window.setTimeout(handleFocusChatInput, 200)
-    return () => window.clearTimeout(timer)
-  }, [selectedPreset, selectedAssistant, handleFocusChatInput])
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (
@@ -151,9 +145,7 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
     for (const item of items) {
       if (item.type.indexOf("image") === 0) {
         if (!imagesAllowed) {
-          toast.error(
-            `Images are not supported for this model. Use models like GPT-4 Vision instead.`
-          )
+          toast.error(t("research.ui.files.imageUnavailable"))
           return
         }
         const file = item.getAsFile()
@@ -205,27 +197,39 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
               />
             )}
 
-            <div className="text-sm font-bold">
-              Talking to {selectedAssistant.name}
-            </div>
+            <div className="text-sm font-bold">{selectedAssistant.name}</div>
           </div>
         )}
       </div>
 
-      <div className="relative mt-3 flex min-h-[60px] w-full items-center justify-center rounded-xl border border-gray-200 bg-white backdrop-blur-sm transition-colors focus-within:border-violet-500/30 dark:border-white/10 dark:bg-white/[0.03] dark:focus-within:bg-white/[0.05]">
-        <div className="absolute bottom-[76px] left-0 max-h-[300px] w-full overflow-auto rounded-xl dark:border-none">
+      <div className="chat-composer">
+        <div className="absolute bottom-full left-0 z-10 mb-1 max-h-[min(40dvh,300px)] w-full overflow-auto rounded-xl">
           <ChatCommandInput />
         </div>
+        <TextareaAutosize
+          textareaRef={chatInputRef}
+          className="chat-compose-field"
+          aria-label={t("research.load.message")}
+          placeholder={t("research.load.placeholder")}
+          onValueChange={handleInputChange}
+          value={userInput}
+          minRows={1}
+          maxRows={10}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          onCompositionStart={() => setIsTyping(true)}
+          onCompositionEnd={() => setIsTyping(false)}
+        />
 
-        <>
+        <div className="chat-compose-actions">
           <button
             type="button"
             aria-label={t("research.load.attachFile")}
             title={t("research.load.attachFile")}
-            className="absolute bottom-2 left-2 rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/10"
+            className="workspace-icon"
             onClick={() => fileInputRef.current?.click()}
           >
-            <IconCirclePlus aria-hidden="true" size={24} />
+            <IconCirclePlus aria-hidden="true" size={21} />
           </button>
 
           {/* Hidden input to select files from device */}
@@ -234,36 +238,20 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
             className="hidden"
             type="file"
             onChange={e => {
-              if (!e.target.files) return
-              handleSelectDeviceFile(e.target.files[0])
+              const file = e.target.files?.[0]
+              if (file) void handleSelectDeviceFile(file)
               e.target.value = ""
             }}
             accept={filesToAccept}
           />
-        </>
-
-        <TextareaAutosize
-          textareaRef={chatInputRef}
-          className="text-md flex w-full resize-none rounded-md border-none bg-transparent py-2 pl-14 pr-24 ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label={t("research.load.message")}
-          placeholder={t("research.load.placeholder")}
-          onValueChange={handleInputChange}
-          value={userInput}
-          minRows={1}
-          maxRows={18}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          onCompositionStart={() => setIsTyping(true)}
-          onCompositionEnd={() => setIsTyping(false)}
-        />
-
-        <div className="absolute bottom-[12px] right-3 flex items-center gap-1.5">
+          <ChatSettings />
+          <div className="flex-1" />
           <VoiceInputButton />
 
           <button
             type="button"
             className={cn(
-              "rounded-lg p-1.5 hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50",
+              "chat-submit hover:opacity-85 disabled:cursor-not-allowed",
               isGenerating ? "hover:bg-background" : "bg-primary text-secondary"
             )}
             aria-label={t(

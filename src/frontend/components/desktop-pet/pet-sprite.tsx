@@ -7,6 +7,7 @@ interface PetSpriteProps {
   src: string
   size?: number
   eyeTracking?: boolean
+  still?: boolean
   className?: string
 }
 
@@ -19,6 +20,7 @@ export function PetSprite({
   src,
   size = 128,
   eyeTracking = true,
+  still = false,
   className
 }: PetSpriteProps) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -54,6 +56,13 @@ export function PetSprite({
           <style>
             :host { display: block; width: 100%; height: 100%; background: transparent; }
             .wrap { width: 100%; height: 100%; background: transparent; line-height: 0; }
+            :host([data-still]) svg, :host([data-still]) svg * {
+              animation: none !important;
+              transition: none !important;
+            }
+            @media (prefers-reduced-motion: reduce) {
+              svg, svg * { animation: none !important; transition: none !important; }
+            }
             svg {
               width: 100%;
               height: 100%;
@@ -87,7 +96,7 @@ export function PetSprite({
   }, [src])
 
   useEffect(() => {
-    if (!eyeTracking) return
+    if (still || !eyeTracking || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
 
     const POINTER = {
       eyeX: 3,
@@ -197,11 +206,13 @@ export function PetSprite({
       t.frame = 0
       writePointer(0, 0)
     }
-  }, [eyeTracking, src])
+  }, [eyeTracking, src, still])
 
   return (
     <div
       ref={hostRef}
+      aria-hidden="true"
+      data-still={still ? "" : undefined}
       className={cn("relative select-none bg-transparent", className)}
       style={{ width: size, height: size, background: "transparent" }}
     />

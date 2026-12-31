@@ -46,7 +46,7 @@ function gateTone(sev: string) {
     return "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
   if (sev === "CLEAR")
     return "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
 }
 
 function severityTone(sev: ChecklistSeverity) {
@@ -56,7 +56,7 @@ function severityTone(sev: ChecklistSeverity) {
     return "border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200"
   if (sev === "MINOR")
     return "border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200"
-  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+  return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
 }
 
 function readinessTone(light: string) {
@@ -337,20 +337,22 @@ export const ReviewResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="review"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.review.badge")}
           >
-            <IconClipboardCheck size={12} />
-            {t("research.review.badge")}
-          </div>
+            <IconClipboardCheck size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.review.title")}
+        hasResults={Boolean(report)}
         subtitle={t("research.review.subtitle")}
         actions={
           <>
             {report ? (
               <span
-                className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide ${readinessTone(readiness)}`}
+                className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold uppercase tracking-wide ${readinessTone(readiness)}`}
               >
                 {t(`research.review.readiness.${readiness}`)}
               </span>
@@ -372,17 +374,17 @@ export const ReviewResearchPage: FC = () => {
         onChange={e => onPickManuscript(e.target.files)}
       />
 
-      <div className="mt-5 space-y-3 rounded-3xl border border-stone-200/90 bg-white/90 p-4 dark:border-white/[0.08] dark:bg-[#12151a]/90">
+      <div className="research-card mt-5 space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+          <label className="research-label" htmlFor="research-manuscript">
             {t("research.review.manuscriptLabel")}
-          </span>
+          </label>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled={uploading || reviewLoading}
               onClick={() => fileRef.current?.click()}
-              className={`inline-flex items-center gap-1 text-[11px] font-medium disabled:opacity-50 ${accent.link}`}
+              className={`inline-flex items-center gap-1 text-xs font-medium disabled:opacity-50 ${accent.link}`}
             >
               {uploading ? (
                 <IconLoader2 size={14} className="animate-spin" />
@@ -397,23 +399,23 @@ export const ReviewResearchPage: FC = () => {
               type="button"
               onClick={importWriting}
               disabled={uploading}
-              className={`text-[11px] font-medium ${accent.link}`}
+              className={`text-xs font-medium ${accent.link}`}
             >
               {t("research.review.importWriting")}
             </button>
           </div>
         </div>
         <textarea
-          aria-label={t("research.review.manuscriptLabel")}
+          id="research-manuscript"
           value={manuscript}
           onChange={e => {
             setManual(true)
             setManuscript(e.target.value)
             if (!e.target.value.trim()) setTruncated(false)
           }}
-          rows={10}
+          rows={7}
           placeholder={t("research.review.manuscriptPlaceholder")}
-          className={`w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
+          className={`w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
         />
         {truncated || manuscript.trim().length > REVIEW_TEXT_LIMIT ? (
           <p
@@ -425,21 +427,24 @@ export const ReviewResearchPage: FC = () => {
               t("research.review.scopeLimit", { limit: REVIEW_TEXT_LIMIT })}
           </p>
         ) : null}
+        <label className="research-label" htmlFor="research-review-notes">
+          {t("research.ui.reviewNotes")}
+        </label>
         <textarea
-          aria-label={t("research.review.notesPlaceholder")}
+          id="research-review-notes"
           value={userNotes}
           onChange={e => setUserNotes(e.target.value)}
           maxLength={4000}
           rows={2}
           placeholder={t("research.review.notesPlaceholder")}
-          className={`w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
+          className={`w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none focus:ring-2 ${accent.focus} dark:border-white/10 dark:bg-black/20 dark:text-white/90`}
         />
         <div className="flex justify-end">
           <button
             type="button"
             disabled={reviewLoading || uploading}
             onClick={runReview}
-            className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-50 ${accent.primary}`}
+            className={`research-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium disabled:opacity-50`}
           >
             {reviewLoading ? (
               <IconLoader2 size={16} className="animate-spin" />
@@ -466,7 +471,13 @@ export const ReviewResearchPage: FC = () => {
       ) : null}
 
       {report ? (
-        <div className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div
+          id="research-output-review"
+          tabIndex={-1}
+          role="region"
+          aria-label={t("research.ui.jump.review")}
+          className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_260px]"
+        >
           <div className="min-w-0 space-y-4 [container-type:inline-size]">
             {stale ? (
               <p
@@ -493,8 +504,8 @@ export const ReviewResearchPage: FC = () => {
                   onClick={() => setTab(id)}
                   className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                     tab === id
-                      ? accent.chip
-                      : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                      ? "research-selected"
+                      : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
                   }`}
                 >
                   {label}
@@ -503,17 +514,17 @@ export const ReviewResearchPage: FC = () => {
             </div>
 
             {tab === "outline" ? (
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <div className="research-panel rounded-[1.35rem] p-4">
                 <h2 className="mb-1 text-sm font-semibold text-stone-800 dark:text-white/85">
                   {t("research.review.outlineTitle")}
                 </h2>
-                <p className="mb-3 text-[11px] text-stone-600 dark:text-white/65">
+                <p className="mb-3 text-xs text-stone-600 dark:text-white/65">
                   {t("research.review.outlineHint")}
                 </p>
                 {report.feedbackOutline ? (
-                  <div className="space-y-4 text-[12px] text-stone-700 dark:text-white/70">
+                  <div className="space-y-4 text-xs text-stone-700 dark:text-white/70">
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.significance")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -525,7 +536,7 @@ export const ReviewResearchPage: FC = () => {
                       </ul>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.accept")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -537,7 +548,7 @@ export const ReviewResearchPage: FC = () => {
                       </ul>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.reject")}
                       </h3>
                       <ol className="list-decimal space-y-2 pl-4">
@@ -556,7 +567,7 @@ export const ReviewResearchPage: FC = () => {
                       </ol>
                     </section>
                     <section>
-                      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                         {t("research.review.outline.suggestions")}
                       </h3>
                       <ul className="list-disc space-y-1 pl-4">
@@ -569,7 +580,7 @@ export const ReviewResearchPage: FC = () => {
                     </section>
                   </div>
                 ) : (
-                  <p className="text-[12px] text-stone-600 dark:text-white/65">
+                  <p className="text-xs text-stone-600 dark:text-white/65">
                     {t("research.review.outlineEmpty")}
                   </p>
                 )}
@@ -577,14 +588,14 @@ export const ReviewResearchPage: FC = () => {
             ) : null}
 
             {tab === "checklist" ? (
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <div className="research-panel rounded-[1.35rem] p-4">
                 <div className="mb-3 flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSeverityFilter("ALL")}
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                       severityFilter === "ALL"
-                        ? "bg-stone-900 text-white dark:bg-white dark:text-stone-950"
+                        ? "research-selected"
                         : "border border-stone-200 text-stone-600 dark:border-white/10 dark:text-white/65"
                     }`}
                   >
@@ -595,9 +606,9 @@ export const ReviewResearchPage: FC = () => {
                       key={s}
                       type="button"
                       onClick={() => setSeverityFilter(s)}
-                      className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                         severityFilter === s
-                          ? "bg-stone-900 text-white dark:bg-white dark:text-stone-950"
+                          ? "research-selected"
                           : "border border-stone-200 text-stone-600 dark:border-white/10 dark:text-white/65"
                       }`}
                     >
@@ -609,15 +620,15 @@ export const ReviewResearchPage: FC = () => {
                   {filteredChecklist.map(c => (
                     <li
                       key={c.id}
-                      className={`rounded-xl border px-3 py-2 text-[12px] ${severityTone(c.severity)}`}
+                      className={`rounded-xl border px-3 py-2 text-xs ${severityTone(c.severity)}`}
                     >
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[10px] opacity-70">
+                        <span className="font-mono text-xs opacity-70">
                           {c.id}
                         </span>
                         <span className="font-semibold">{c.severity}</span>
                         {c.dimension ? (
-                          <span className="text-[10px] opacity-60">
+                          <span className="text-xs opacity-60">
                             {t(`research.review.dims.${c.dimension}`)}
                           </span>
                         ) : null}
@@ -638,7 +649,7 @@ export const ReviewResearchPage: FC = () => {
                     </li>
                   ))}
                   {filteredChecklist.length === 0 ? (
-                    <p className="text-[12px] text-stone-600 dark:text-white/65">
+                    <p className="text-xs text-stone-600 dark:text-white/65">
                       {t("research.review.checklistEmpty")}
                     </p>
                   ) : null}
@@ -651,14 +662,14 @@ export const ReviewResearchPage: FC = () => {
                 {report.perspectives.map((p, i) => (
                   <div
                     key={`${p.name}-${i}`}
-                    className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]"
+                    className="research-panel rounded-[1.35rem] p-4"
                   >
                     <h3 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                       {p.name}
                     </h3>
-                    <div className="grid gap-3 text-[12px] pane-sm:grid-cols-3">
+                    <div className="grid gap-3 text-xs pane-sm:grid-cols-3">
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.strengths")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -668,7 +679,7 @@ export const ReviewResearchPage: FC = () => {
                         </ul>
                       </div>
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.weaknesses")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -678,7 +689,7 @@ export const ReviewResearchPage: FC = () => {
                         </ul>
                       </div>
                       <div>
-                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                           {t("research.review.questions")}
                         </div>
                         <ul className="space-y-1 text-stone-600 dark:text-white/65">
@@ -691,7 +702,7 @@ export const ReviewResearchPage: FC = () => {
                   </div>
                 ))}
                 {report.perspectives.length === 0 ? (
-                  <p className="text-[12px] text-stone-600 dark:text-white/65">
+                  <p className="text-xs text-stone-600 dark:text-white/65">
                     {t("research.review.perspectivesEmpty")}
                   </p>
                 ) : null}
@@ -699,14 +710,14 @@ export const ReviewResearchPage: FC = () => {
             ) : null}
 
             {tab === "response" ? (
-              <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
-                <p className="mb-3 text-[11px] text-stone-600 dark:text-white/65">
+              <div className="research-panel rounded-[1.35rem] p-4">
+                <p className="mb-3 text-xs text-stone-600 dark:text-white/65">
                   {t("research.review.responseHint")}
                 </p>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-left text-[12px]">
+                  <table className="w-full min-w-[520px] text-left text-xs">
                     <thead>
-                      <tr className="border-b border-stone-200 text-[10px] uppercase tracking-wide text-stone-600 dark:border-white/10 dark:text-white/65">
+                      <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-600 dark:border-white/10 dark:text-white/65">
                         <th className="p-2">
                           {t("research.review.colConfirm")}
                         </th>
@@ -740,7 +751,7 @@ export const ReviewResearchPage: FC = () => {
                               }
                             />
                           </td>
-                          <td className="p-2 font-mono text-[11px]">
+                          <td className="p-2 font-mono text-xs">
                             {r.reviewPointId}
                           </td>
                           <td className="p-2">
@@ -775,7 +786,7 @@ export const ReviewResearchPage: FC = () => {
                               onChange={e =>
                                 patchResponse(i, { action: e.target.value })
                               }
-                              className="w-full rounded-lg border border-stone-200 bg-[#fafaf8] px-2 py-1 dark:border-white/10 dark:bg-black/20"
+                              className="w-full rounded-lg border border-stone-200 bg-[var(--field)] px-2 py-1 dark:border-white/10 dark:bg-black/20"
                             />
                           </td>
                         </tr>
@@ -783,7 +794,7 @@ export const ReviewResearchPage: FC = () => {
                     </tbody>
                   </table>
                   {(report.responseOutline || []).length === 0 ? (
-                    <p className="mt-2 text-[12px] text-stone-600 dark:text-white/65">
+                    <p className="mt-2 text-xs text-stone-600 dark:text-white/65">
                       {t("research.review.responseEmpty")}
                     </p>
                   ) : null}
@@ -793,7 +804,7 @@ export const ReviewResearchPage: FC = () => {
           </div>
 
           <aside className="space-y-4">
-            <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel rounded-[1.35rem] p-4">
               <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.review.gatesTitle")}
               </h2>
@@ -806,7 +817,7 @@ export const ReviewResearchPage: FC = () => {
                 {report.gates.map((g, i) => (
                   <li
                     key={`${g.id}-${i}`}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${gateTone(g.severity)}`}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs ${gateTone(g.severity)}`}
                   >
                     <span className="font-semibold">{g.severity}</span> ·{" "}
                     {g.message}
@@ -816,7 +827,7 @@ export const ReviewResearchPage: FC = () => {
               </ul>
             </div>
             {report.sources?.length ? (
-              <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <section className="research-panel rounded-[1.35rem] p-4">
                 <h2 className="mb-2 text-sm font-semibold">
                   {t("research.review.sources")}
                 </h2>
@@ -841,7 +852,7 @@ export const ReviewResearchPage: FC = () => {
                 </ul>
               </section>
             ) : null}
-            <p className="text-[11px] leading-relaxed text-stone-600 dark:text-white/65">
+            <p className="text-xs leading-relaxed text-stone-600 dark:text-white/65">
               {t("research.review.noAutoRewrite")}
             </p>
           </aside>

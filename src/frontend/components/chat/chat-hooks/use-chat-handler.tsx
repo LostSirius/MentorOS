@@ -96,6 +96,7 @@ export const useChatHandler = () => {
       !isPromptPickerOpen &&
       !isFilePickerOpen &&
       !isToolPickerOpen &&
+      document.activeElement === document.body &&
       !window.matchMedia?.("(pointer: coarse)").matches
     ) {
       chatInputRef.current?.focus()
@@ -229,7 +230,12 @@ export const useChatHandler = () => {
       setIsFilePickerOpen(false)
       if (appending) setNewMessageImages([])
 
-      const modelData = workspaceModel(chatSettings?.model, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
+      const modelData = workspaceModel(chatSettings?.model, [
+        models,
+        availableHostedModels,
+        availableLocalModels,
+        availableOpenRouterModels
+      ])
 
       validateChatSettings(
         chatSettings,

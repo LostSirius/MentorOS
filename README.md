@@ -26,15 +26,15 @@
   <a href="#english">English</a>
 </p>
 
-[![文献调研页面，以多模态检索增强生成为例，锁定三个研究问题，设定 12 篇并预览中英文检索词](docs/images/literature-workspace.png)](docs/images/literature-workspace.png)
+[![MentorOS 分屏工作台。左侧选择模块和管理存档，中间为多模态检索设定三个研究问题，右侧保留待讨论的草稿](docs/images/literature-workspace.png)](docs/images/literature-workspace.png)
 
 ## 第一次打开工作台
 
 1. 完成[安装与本地自检](#快速开始)并启动前后端。可以先不填模型密钥。
-2. 在 **文献** 输入“多模态检索增强生成”，将纳入篇数设为 12，查看中英文关键词。展开研究问题，调整并锁定其中两到三个。
-3. 切到 **总览** 查看尚缺的研究材料，再回到 **文献**。输入的主题会保留。点 **保存** 创建存档，之后可按需开启自动保存。需要生成综述时，再配置模型并启动调研。
+2. 在 **文献调研** 点击“多模态检索增强生成”，将纳入篇数设为 12，查看中英文关键词。展开研究问题，调整并锁定其中两到三个。
+3. 打开 **论文总览** 查看还缺哪些材料，再回到 **文献调研**。输入的主题会保留。点 **保存** 创建存档，之后可按需开启自动保存。需要生成综述时，在聊天输入框下方选好模型，再启动调研。
 
-**无需密钥即可查看完整示例。** 在 **设置 → 备份 → 选择备份文件** 中选取仓库内的 [`docs/examples/mentoros-demo.json`](docs/examples/mentoros-demo.json)，点 **恢复为副本**。从存档栏打开副本，按[三步核对示例](docs/research-checks.md#demo)查看正文引用、原表和改稿后的审稿提示。示例数据和作者确认均为模拟。
+**无需密钥即可查看完整示例。** 打开 **设置 → 备份 → 预览内置示例**，点 **恢复为副本**。关闭设置，在存档栏打开新增副本，按[三步核对示例](docs/research-checks.md#demo)查看引文、实验数据和改稿后的审稿提示。预览和取消都不会写入存档。示例数据和作者确认均为模拟。
 
 > [!IMPORTANT]
 > 研究者需要自行核对原文、数据与引用。MentorOS 原创部分采用 [PolyForm Noncommercial 1.0.0](LICENSE)，限非商业使用。第三方组件沿用[各自的许可](docs/THIRD_PARTY_NOTICES.md)。
@@ -95,10 +95,10 @@ flowchart LR
 
 ## 核心能力
 
-- 多模型聊天和可折叠对话区，快捷键为 `e`。
+- 顶栏可切换研究区、分屏和聊天。按 `Ctrl + K` 或 `⌘ K` 搜索研究模块，按 `Enter` 打开。切换视图或界面语言会保留当前输入。
 - 研究存档保留输入草稿、稿件历史、来源和确认记录，可恢复为独立副本。
 - 支持可选取文字的 PDF、DOCX、Markdown、TXT 等。扫描件请先识别文字。结果表支持 CSV、TSV 和同列 JSON 对象数组。
-- 桌宠随当前模型和研究进度变化。
+- 桌宠随模型和研究进度变化。默认停在桌面版顶栏，拖出后可在桌宠获得焦点时按 `Home` 归位。
 
 ---
 
@@ -261,7 +261,7 @@ npm run dev             # http://localhost:3000
 
 ## 切换会话与保留数据
 
-在手机或窄窗口中，使用工作台顶部的「研究区」和「聊天」切换面板。输入中文时，先按回车确认候选词，再发送消息。编辑旧问题或重新生成时，原对话会保留到新回复完成。若另一个标签页先改动了同一段对话，请先复制草稿，再重新打开会话核对。
+打开[工作台操作指南](docs/research-checks.md#workspace)查看手机布局、结果跳转、存档筛选和草稿保护。输入中文时，先按回车确认候选词，再发送消息。编辑旧问题或重新生成时，原对话会保留到新回复完成。若另一个标签页先改动了同一段对话，请先复制草稿，再重新打开会话核对。
 
 | 需要保留的内容 | 保存位置 | 更换设备或更新前 |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ npm run dev             # http://localhost:3000
 
 See the [research methods and citations](docs/research-methods.md) and the [reproducible example](docs/research-checks.md). External searches send queries to scholarly indexes. Model requests can include notes, excerpts and research data. Check the selected service before using unpublished material.
 
-**Try the eight modules without a model key.** In **Settings → Backup → Choose backup file**, select [`docs/examples/mentoros-demo.json`](docs/examples/mentoros-demo.json) and choose **Restore as a copy**. Open the copy from the archive sidebar. Trace the citation to its paper, compare the chart with its source table and check why the edited draft needs a new review. The example uses synthetic data and simulated author decisions.
+**Try the eight modules without a model key.** Open **Settings → Backup → Preview sample** and choose **Restore as a copy**. Close settings and open the copy from the archive list. Trace the citation to its paper, compare the chart with its source table and check why the edited draft needs a new review. The [sample](docs/examples/mentoros-demo.json) uses synthetic data and simulated author decisions.
 
 ```text
 literature → idea → experiment → writing → figures → review → polish → overview
@@ -332,7 +332,9 @@ literature → idea → experiment → writing → figures → review → polish
 
 For file retrieval, use the same embedding provider when uploading and searching. Local retrieval downloads its model on first use. For offline use, set `MENTOROS_EMBEDDING_CACHE` to the absolute path of a complete Transformers.js cache containing `Xenova/all-MiniLM-L6-v2/` and restart the frontend. Remote embedding providers receive the chunks and queries they process.
 
-On small screens, switch between the research and chat panels. Before updating, stop the frontend and copy the private `src/frontend/data/` folder. Research archives and figure images also use the current browser's site storage. Save important material separately before changing browsers or clearing site data.
+Use **Research**, **Split** or **Chat** on desktop. On smaller screens you can switch between Research and Chat. Press `Ctrl + K` or `⌘ K` to find a module, then `Enter` to open it. In a new chat, selecting a suggested question adds it to the draft. Review the text before sending. The model selector is below the message field.
+
+Before updating, stop the frontend and copy the private `src/frontend/data/` folder. Research archives and figure images also use the current browser's site storage. Save important material separately before changing browsers or clearing site data.
 
 For existing installations, replace port 6000 in both backend URLs in `src/frontend/.env.local` with the new default `http://127.0.0.1:8000` and restart both services.
 

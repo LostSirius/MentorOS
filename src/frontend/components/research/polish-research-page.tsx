@@ -98,14 +98,16 @@ export const PolishResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="polish"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.polish.badge")}
           >
-            <IconPencil size={12} />
-            {t("research.polish.badge")}
-          </div>
+            <IconPencil size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.polish.title")}
+        hasResults={Boolean(writingBundle)}
         subtitle={t("research.polish.subtitle")}
         actions={
           <>
@@ -142,18 +144,6 @@ export const PolishResearchPage: FC = () => {
         }
       />
 
-      {/* Optional notes for the reviser */}
-      <div className="mt-5 rounded-3xl border border-stone-200/90 bg-white/90 p-3 dark:border-white/[0.08] dark:bg-[#12151a]/90">
-        <textarea
-          aria-label={t("research.polish.materialsPlaceholder")}
-          value={materials}
-          onChange={e => setMaterials(e.target.value)}
-          rows={2}
-          placeholder={t("research.polish.materialsPlaceholder")}
-          className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none ring-lime-700/25 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
-        />
-      </div>
-
       {/* Hidden file input always mounted (outside conditional trees) */}
       <input
         ref={fileRef}
@@ -164,12 +154,12 @@ export const PolishResearchPage: FC = () => {
       />
 
       {/* Single stable prose editor —children only CSS-toggled, never remounted */}
-      <div className="mt-4 rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+      <div className="research-panel mt-4 rounded-[1.35rem] p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
             {writingBundle
               ? t("research.writing.contentTitle")
-              : t("research.polish.pastePlaceholder")}
+              : t("research.ui.draftLabel")}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -178,7 +168,7 @@ export const PolishResearchPage: FC = () => {
               className={
                 writingBundle
                   ? "hidden"
-                  : "inline-flex h-8 items-center gap-1.5 rounded-lg bg-lime-800 px-2.5 text-[11px] font-medium text-white dark:bg-lime-400 dark:text-stone-950"
+                  : "research-primary inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium"
               }
             >
               <IconFileUpload size={14} />
@@ -187,12 +177,17 @@ export const PolishResearchPage: FC = () => {
             <span
               className={
                 writingBundle
-                  ? "inline text-[10px] uppercase tracking-wide text-stone-600 dark:text-white/65"
+                  ? "inline text-xs uppercase tracking-wide text-stone-600 dark:text-white/65"
                   : "hidden"
               }
             >
-              {writingBundle?.mode || "polish"}
-              {writingBundle?.section ? ` · ${writingBundle.section}` : ""}
+              {writingBundle &&
+                t("research.writing.modes." + writingBundle.mode, {
+                  defaultValue: writingBundle.mode
+                })}
+              {writingBundle?.section
+                ? ` · ${t("research.writing.sections." + writingBundle.section, { defaultValue: writingBundle.section })}`
+                : ""}
             </span>
             <WordLimitControls
               wordLimit={wordLimit}
@@ -208,7 +203,7 @@ export const PolishResearchPage: FC = () => {
           className={
             writingBundle
               ? "hidden"
-              : "mb-2 block text-[11px] text-stone-600 dark:text-white/65"
+              : "mb-2 block text-xs text-stone-600 dark:text-white/65"
           }
         >
           {t("research.polish.emptyHint")}
@@ -221,9 +216,9 @@ export const PolishResearchPage: FC = () => {
           onBlur={() => {
             if (writingBundle) flushProseToSession()
           }}
-          rows={14}
+          rows={writingBundle ? 14 : 7}
           placeholder={t("research.polish.pastePlaceholder")}
-          className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-lime-700/25 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+          className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-lime-700/25 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
         />
         <div
           className={
@@ -257,7 +252,22 @@ export const PolishResearchPage: FC = () => {
         ) : null}
       </div>
 
-      <div className="mt-4 space-y-3 rounded-3xl border border-stone-200/90 bg-white/90 p-4 dark:border-white/[0.08] dark:bg-[#12151a]/90">
+      {/* Optional notes for the reviser */}
+      <div className="research-card mt-5 p-3">
+        <label className="research-label" htmlFor="research-polish-notes">
+          {t("research.ui.polishNotes")}
+        </label>
+        <textarea
+          id="research-polish-notes"
+          value={materials}
+          onChange={e => setMaterials(e.target.value)}
+          rows={2}
+          placeholder={t("research.polish.materialsPlaceholder")}
+          className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none ring-lime-700/25 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
+        />
+      </div>
+
+      <div className="research-card mt-4 space-y-3 p-4">
         <div className="flex flex-wrap gap-1.5">
           {POLISH_WRITING_MODES.map(m => (
             <button
@@ -267,8 +277,8 @@ export const PolishResearchPage: FC = () => {
               onClick={() => setMode(m)}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 mode === m
-                  ? "bg-lime-800 text-white dark:bg-lime-400 dark:text-stone-950"
-                  : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                  ? "research-selected"
+                  : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
               }`}
             >
               {t(`research.writing.modes.${m}`)}
@@ -276,7 +286,7 @@ export const PolishResearchPage: FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-white/55">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-white/70">
           <label className="inline-flex items-center gap-1.5">
             {t("research.writing.publication")}
             <select
@@ -331,7 +341,7 @@ export const PolishResearchPage: FC = () => {
               : "hidden"
           }
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-lime-800 dark:text-lime-200">
+          <div className="text-xs font-semibold uppercase tracking-wide text-lime-800 dark:text-lime-200">
             {t("research.writing.feedbackTitle")}
           </div>
           <textarea
@@ -346,7 +356,7 @@ export const PolishResearchPage: FC = () => {
             type="button"
             onClick={parseComments}
             disabled={!commentsRaw.trim() || !writingBundle}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-[11px] dark:border-white/15"
+            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs dark:border-white/15"
           >
             {t("research.writing.parseComments")}
           </button>
@@ -354,7 +364,7 @@ export const PolishResearchPage: FC = () => {
             <button
               type="button"
               onClick={importConfirmedComments}
-              className="ml-2 rounded-lg border border-lime-700/30 px-3 py-1.5 text-[11px] text-lime-800 dark:text-lime-200"
+              className="ml-2 rounded-lg border border-lime-700/30 px-3 py-1.5 text-xs text-lime-800 dark:text-lime-200"
             >
               {zh
                 ? "使用本稿已确认的审稿意见"
@@ -374,7 +384,7 @@ export const PolishResearchPage: FC = () => {
               {comments.map(c => (
                 <li
                   key={c.id}
-                  className="rounded-lg border border-stone-200/80 bg-white px-2.5 py-1.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]"
+                  className="rounded-lg border border-stone-200/80 bg-white px-2.5 py-1.5 text-xs dark:border-white/10 dark:bg-white/[0.03]"
                 >
                   <span className="font-mono text-lime-800 dark:text-lime-300">
                     {c.id}
@@ -403,16 +413,16 @@ export const PolishResearchPage: FC = () => {
               : "hidden"
           }
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-lime-800 dark:text-lime-200">
+          <div className="text-xs font-semibold uppercase tracking-wide text-lime-800 dark:text-lime-200">
             {t("research.writing.scopedTitle")}
           </div>
-          <p className="text-[11px] text-stone-600 dark:text-white/65">
+          <p className="text-xs text-stone-600 dark:text-white/65">
             {t("research.writing.scopedHint")}
           </p>
           <button
             type="button"
             onClick={captureSelection}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-[11px] dark:border-white/15"
+            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs dark:border-white/15"
           >
             {t("research.writing.captureSelection")}
           </button>
@@ -432,7 +442,7 @@ export const PolishResearchPage: FC = () => {
             placeholder={t("research.writing.instructionPlaceholder")}
             className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs outline-none dark:border-white/10 dark:bg-black/20 dark:text-white/85"
           />
-          <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-600 dark:text-white/55">
+          <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-white/70">
             <input
               type="checkbox"
               checked={preserveClaims}
@@ -443,7 +453,7 @@ export const PolishResearchPage: FC = () => {
         </div>
 
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="min-w-0 flex-1 text-[11px] text-stone-600 dark:text-white/65">
+          <p className="min-w-0 flex-1 text-xs text-stone-600 dark:text-white/65">
             {publicationMode === "final"
               ? t("research.writing.finalHint")
               : t("research.writing.draftHint")}
@@ -462,7 +472,7 @@ export const PolishResearchPage: FC = () => {
               (mode === "revise_scoped" && !scopedInstruction.trim())
             }
             onClick={runGenerate}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-lime-800 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-lime-400 dark:text-stone-950"
+            className="research-primary inline-flex h-10 shrink-0 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
           >
             {writingLoading ? (
               <IconLoader2 size={16} className="animate-spin" />
@@ -530,18 +540,18 @@ export const PolishResearchPage: FC = () => {
         </div>
         <div className="grid gap-3 pane-md:grid-cols-2">
           <div className="rounded-xl border border-stone-200 p-3 dark:border-white/10">
-            <div className="mb-2 text-[10px] font-semibold uppercase text-stone-600 dark:text-white/65">
+            <div className="mb-2 text-xs font-semibold uppercase text-stone-600 dark:text-white/65">
               A
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-serif text-[12px] leading-6 text-stone-700 dark:text-white/70">
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-serif text-xs leading-6 text-stone-700 dark:text-white/70">
               {bundleA?.content || t("research.writing.compareEmpty")}
             </pre>
           </div>
           <div className="rounded-xl border border-stone-200 p-3 dark:border-white/10">
-            <div className="mb-2 text-[10px] font-semibold uppercase text-stone-600 dark:text-white/65">
+            <div className="mb-2 text-xs font-semibold uppercase text-stone-600 dark:text-white/65">
               B
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-serif text-[12px] leading-6 text-stone-700 dark:text-white/70">
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap font-serif text-xs leading-6 text-stone-700 dark:text-white/70">
               {bundleB?.content || t("research.writing.compareEmpty")}
             </pre>
           </div>
@@ -553,7 +563,7 @@ export const PolishResearchPage: FC = () => {
                 <button
                   type="button"
                   onClick={() => restoreVersion(h.id)}
-                  className="rounded-full border border-stone-200 px-2.5 py-1 text-[10px] text-stone-600 hover:border-lime-600/40 dark:border-white/10 dark:text-white/55"
+                  className="rounded-full border border-stone-200 px-2.5 py-1 text-xs text-stone-600 hover:border-lime-600/40 dark:border-white/10 dark:text-white/70"
                 >
                   {t("research.writing.restore")} · {h.label}
                 </button>
@@ -561,13 +571,17 @@ export const PolishResearchPage: FC = () => {
             ))}
           </ul>
         ) : (
-          <p className="text-[11px] text-stone-600 dark:text-white/65">
+          <p className="text-xs text-stone-600 dark:text-white/65">
             {t("research.writing.historyEmpty")}
           </p>
         )}
       </div>
 
       <div
+        id="research-output-polish"
+        tabIndex={-1}
+        role="region"
+        aria-label={t("research.ui.jump.polish")}
         className={
           writingBundle
             ? "mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_280px]"
@@ -576,7 +590,7 @@ export const PolishResearchPage: FC = () => {
       >
         <div className="min-w-0 space-y-4 [container-type:inline-size]">
           {diffs.length > 0 ? (
-            <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <section className="research-panel rounded-[1.35rem] p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                   {t("research.writing.diffsTitle")}
@@ -644,7 +658,7 @@ export const PolishResearchPage: FC = () => {
                       </p>
                       <div className="grid gap-2 pane-sm:grid-cols-2">
                         <div className="rounded-lg bg-rose-500/5 p-2 text-rose-900 dark:text-rose-200">
-                          <div className="mb-1 text-[11px] font-semibold">
+                          <div className="mb-1 text-xs font-semibold">
                             {zh ? "原文" : "Original"}
                           </div>
                           <div className="max-h-80 overflow-auto whitespace-pre-wrap leading-5">
@@ -652,7 +666,7 @@ export const PolishResearchPage: FC = () => {
                           </div>
                         </div>
                         <div className="rounded-lg bg-emerald-500/5 p-2 text-emerald-900 dark:text-emerald-200">
-                          <div className="mb-1 text-[11px] font-semibold">
+                          <div className="mb-1 text-xs font-semibold">
                             {zh ? "建议" : "Proposed"}
                           </div>
                           <div className="max-h-80 overflow-auto whitespace-pre-wrap leading-5">
@@ -703,7 +717,7 @@ export const PolishResearchPage: FC = () => {
             </section>
           ) : null}
           {responses.length > 0 ? (
-            <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <section className="research-panel rounded-[1.35rem] p-4">
               <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                 {zh ? "逐条回复与修改记录" : "Responses and edits"}
               </h2>
@@ -769,7 +783,7 @@ export const PolishResearchPage: FC = () => {
 
         <aside className="space-y-4">
           {writingBundle ? <CitationPanel bundle={writingBundle} /> : null}
-          <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+          <div className="research-panel rounded-[1.35rem] p-4">
             <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
               {t("research.writing.gatesTitle")}
             </h2>
@@ -777,7 +791,7 @@ export const PolishResearchPage: FC = () => {
               {(writingBundle?.gates || []).map((g, i) => (
                 <li
                   key={`${g.id}-${i}`}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${gateTone(g.severity)}`}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${gateTone(g.severity)}`}
                 >
                   <span className="font-semibold">{g.severity}</span> ·{" "}
                   {g.message}
@@ -788,7 +802,7 @@ export const PolishResearchPage: FC = () => {
           </div>
 
           {history.length > 0 ? (
-            <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel rounded-[1.35rem] p-4">
               <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.writing.historyTitle")}
               </h2>
@@ -798,7 +812,7 @@ export const PolishResearchPage: FC = () => {
                     <button
                       type="button"
                       onClick={() => restoreVersion(h.id)}
-                      className="w-full rounded-lg px-2 py-1.5 text-left text-[11px] text-stone-600 hover:bg-stone-50 dark:text-white/55 dark:hover:bg-white/[0.04]"
+                      className="w-full rounded-lg px-2 py-1.5 text-left text-xs text-stone-600 hover:bg-stone-50 dark:text-white/70 dark:hover:bg-white/[0.04]"
                     >
                       {h.label}
                     </button>

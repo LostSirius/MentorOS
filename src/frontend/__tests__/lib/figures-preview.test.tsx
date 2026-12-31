@@ -109,6 +109,32 @@ it("plots negative and positive bars on different sides of zero and encodes grou
   )
 })
 
+it("labels short bar comparisons without rounding long values or obscuring signed bars", async () => {
+  const bars = (values: string) => (
+    <FigureChartPreview
+      spec={
+        normalizeChartSpec(
+          { chartType: "bar", xKey: "format", series: ["fields"] },
+          "format,fields\n" + values
+        )!
+      }
+    />
+  )
+  const { container, rerender } = render(bars("Note,4\nTemplate,6"))
+  const labels = () =>
+    Array.from(container.querySelectorAll(".recharts-label-list text")).map(
+      node => node.textContent
+    )
+  await waitFor(() => expect(labels()).toEqual(["4", "6"]))
+  for (const value of ["-2", "0.12345"]) {
+    rerender(bars(`Note,4\nTemplate,${value}`))
+    await waitFor(() => expect(labels()).toEqual([]))
+    expect(
+      within(container.querySelector("table")!).getByText(value)
+    ).toBeTruthy()
+  }
+})
+
 it("uses the correct x and y for both scatter series", async () => {
   const container = preview("scatter")
   const points = () =>

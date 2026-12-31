@@ -82,14 +82,16 @@ export const WritingResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="writing"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.writing.badge")}
           >
-            <IconFileText size={12} />
-            {t("research.writing.badge")}
-          </div>
+            <IconFileText size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.writing.title")}
+        hasResults={Boolean(writingBundle)}
         subtitle={t("research.writing.subtitle")}
         actions={
           <ModuleExportActions
@@ -100,21 +102,24 @@ export const WritingResearchPage: FC = () => {
         }
       />
 
-      <div className="mt-5 rounded-3xl border border-stone-200/90 bg-white/90 p-3 dark:border-white/[0.08] dark:bg-[#12151a]/90">
+      <div className="research-card mt-5 p-3">
+        <label className="research-label" htmlFor="research-writing-seed">
+          {t("research.ui.writingSeed")}
+        </label>
         <textarea
-          aria-label={t("research.writing.materialsPlaceholder")}
+          id="research-writing-seed"
           value={materials}
           onChange={e => setMaterials(e.target.value)}
           rows={3}
           placeholder={t("research.writing.materialsPlaceholder")}
-          className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none ring-fuchsia-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
+          className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none ring-fuchsia-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
         />
         {files.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {files.map((f, i) => (
               <span
                 key={`${f.name}-${i}`}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] text-stone-600 dark:border-white/10 dark:bg-white/5"
+                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600 dark:border-white/10 dark:bg-white/5"
               >
                 {f.name}
                 <button
@@ -134,7 +139,7 @@ export const WritingResearchPage: FC = () => {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
           >
             <IconFileUpload size={14} />
             {t("research.writing.upload")}
@@ -150,24 +155,32 @@ export const WritingResearchPage: FC = () => {
           <button
             type="button"
             onClick={importContextBlurb}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
           >
             {t("research.writing.importContext")}
           </button>
         </div>
       </div>
 
-      <div className="mt-4 space-y-3 rounded-3xl border border-stone-200/90 bg-white/90 p-4 dark:border-white/[0.08] dark:bg-[#12151a]/90">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="research-card mt-4 space-y-3 p-4">
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label={t("research.ui.writingMode")}
+        >
+          <span className="research-label w-full">
+            {t("research.ui.writingMode")}
+          </span>
           {DRAFT_WRITING_MODES.map(m => (
             <button
               key={m}
               type="button"
+              aria-pressed={mode === m}
               onClick={() => setMode(m)}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 mode === m
-                  ? "bg-stone-900 text-white dark:bg-fuchsia-400 dark:text-stone-950"
-                  : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                  ? "research-selected"
+                  : "border border-stone-200 bg-white text-stone-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
               }`}
             >
               {t(`research.writing.modes.${m}`)}
@@ -175,7 +188,7 @@ export const WritingResearchPage: FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-white/55">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600 dark:text-white/70">
           {(mode === "draft_section" || mode === "nature_style") && (
             <label className="inline-flex items-center gap-1.5">
               {t("research.writing.section")}
@@ -240,7 +253,7 @@ export const WritingResearchPage: FC = () => {
         </div>
 
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="min-w-0 flex-1 text-[11px] text-stone-600 dark:text-white/65">
+          <p className="min-w-0 flex-1 text-xs text-stone-600 dark:text-white/65">
             {publicationMode === "final"
               ? t("research.writing.finalHint")
               : t("research.writing.draftHint")}
@@ -253,7 +266,7 @@ export const WritingResearchPage: FC = () => {
             type="button"
             disabled={writingLoading}
             onClick={runGenerate}
-            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-fuchsia-400 dark:text-stone-950"
+            className="research-primary inline-flex h-10 shrink-0 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
           >
             {writingLoading ? (
               <IconLoader2 size={16} className="animate-spin" />
@@ -276,23 +289,27 @@ export const WritingResearchPage: FC = () => {
         </div>
       ) : null}
 
-      {!writingBundle && !writingLoading ? (
-        <div className="mx-auto mt-10 max-w-lg py-10 text-center text-sm text-stone-600 dark:text-white/65">
-          {t("research.writing.emptyHint")}
-        </div>
-      ) : null}
-
       {writingBundle ? (
-        <div className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+        <div
+          id="research-output-writing"
+          tabIndex={-1}
+          role="region"
+          aria-label={t("research.ui.jump.writing")}
+          className="mt-5 grid gap-4 pane-lg:grid-cols-[minmax(0,1fr)_280px]"
+        >
+          <div className="research-panel rounded-[1.35rem] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.writing.contentTitle")}
               </h2>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] uppercase tracking-wide text-stone-600 dark:text-white/65">
-                  {writingBundle.mode}
-                  {writingBundle.section ? ` · ${writingBundle.section}` : ""}
+                <span className="text-xs uppercase tracking-wide text-stone-600 dark:text-white/65">
+                  {t("research.writing.modes." + writingBundle.mode, {
+                    defaultValue: writingBundle.mode
+                  })}
+                  {writingBundle.section
+                    ? ` · ${t("research.writing.sections." + writingBundle.section, { defaultValue: writingBundle.section })}`
+                    : ""}
                 </span>
                 <WordLimitControls
                   wordLimit={wordLimit}
@@ -311,7 +328,7 @@ export const WritingResearchPage: FC = () => {
               onChange={e => onProseChange(e.target.value)}
               onBlur={() => flushProseToSession()}
               rows={18}
-              className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-fuchsia-700/30 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
+              className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 font-serif text-[14px] leading-7 outline-none focus:ring-2 focus:ring-fuchsia-700/30 dark:border-white/10 dark:bg-black/20 dark:text-white/90"
             />
             <details className="mt-2 text-xs text-stone-600 dark:text-white/60">
               <summary className="cursor-pointer">
@@ -364,12 +381,12 @@ export const WritingResearchPage: FC = () => {
                     }
               }
             />
-            <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel rounded-[1.35rem] p-4">
               <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.writing.evidenceTitle")}
               </h2>
               {(writingBundle.evidenceMap || []).length === 0 ? (
-                <p className="text-[11px] text-stone-600 dark:text-white/65">
+                <p className="text-xs text-stone-600 dark:text-white/65">
                   {t("research.writing.evidenceEmpty")}
                 </p>
               ) : (
@@ -377,9 +394,9 @@ export const WritingResearchPage: FC = () => {
                   {(writingBundle.evidenceMap || []).map((e, index) => (
                     <li
                       key={e.id + "-" + index}
-                      className="rounded-xl border border-fuchsia-800/10 bg-fuchsia-700/[0.04] p-2.5 text-[11px] dark:border-fuchsia-400/15"
+                      className="rounded-xl border border-fuchsia-800/10 bg-fuchsia-700/[0.04] p-2.5 text-xs dark:border-fuchsia-400/15"
                     >
-                      <div className="font-mono text-[10px] text-fuchsia-800 dark:text-fuchsia-300">
+                      <div className="font-mono text-xs text-fuchsia-800 dark:text-fuchsia-300">
                         {e.id} · {e.level}
                       </div>
                       <div className="mt-0.5 font-medium text-stone-800 dark:text-white/80">
@@ -413,7 +430,7 @@ export const WritingResearchPage: FC = () => {
                 </ul>
               )}
               {observation ? (
-                <details className="mt-3 text-[11px] text-stone-600 dark:text-white/65">
+                <details className="mt-3 text-xs text-stone-600 dark:text-white/65">
                   <summary className="cursor-pointer">
                     {zh
                       ? "核对并添加实验摘录"
@@ -465,7 +482,7 @@ export const WritingResearchPage: FC = () => {
               ) : null}
             </div>
 
-            <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel rounded-[1.35rem] p-4">
               <h2 className="mb-2 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.writing.gatesTitle")}
               </h2>
@@ -473,7 +490,7 @@ export const WritingResearchPage: FC = () => {
                 {(writingBundle.gates || []).map((g, i) => (
                   <li
                     key={`${g.id}-${i}`}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${gateTone(g.severity)}`}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs ${gateTone(g.severity)}`}
                   >
                     <span className="font-semibold">{g.severity}</span> ·{" "}
                     {g.message}

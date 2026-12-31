@@ -24,7 +24,7 @@ import { WithTooltip } from "../ui/with-tooltip"
 import { MessageActions } from "./message-actions"
 import { MessageMarkdown } from "./message-markdown"
 
-const ICON_SIZE = 32
+const ICON_SIZE = 26
 
 interface MessageProps {
   message: Tables<"messages">
@@ -125,7 +125,12 @@ export const Message: FC<MessageProps> = ({
     }
   }, [isEditing])
 
-  const modelDetails = workspaceModel(message.model, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
+  const modelDetails = workspaceModel(message.model, [
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels
+  ])
 
   const messageAssistantImage = assistantImages.find(
     image => image.assistantId === message.assistant_id
@@ -167,15 +172,15 @@ export const Message: FC<MessageProps> = ({
   return (
     <div
       className={cn(
-        "group/message flex w-full min-w-0 shrink-0 justify-center transition-colors",
-        message.role === "user" ? "" : "bg-white/[0.02]"
+        "message-row group/message flex w-full min-w-0 shrink-0 justify-center transition-colors",
+        message.role === "user" ? "message-user" : "message-reply"
       )}
       onKeyDown={handleKeyDown}
     >
-      <div className="relative flex w-full min-w-0 max-w-4xl flex-col break-words p-4 sm:p-6">
+      <div className="message-body relative flex w-full min-w-0 flex-col break-words">
         <div
           className={cn(
-            "absolute right-2 top-4 sm:right-4 sm:top-6",
+            "message-actions absolute right-2 top-2",
             !isLast &&
               "xl:opacity-0 xl:focus-within:opacity-100 xl:group-hover/message:opacity-100"
           )}
@@ -189,7 +194,7 @@ export const Message: FC<MessageProps> = ({
             onRegenerate={onRegenerate}
           />
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2">
           {message.role === "system" ? (
             <div className="flex items-center space-x-4">
               <IconPencil
@@ -197,10 +202,12 @@ export const Message: FC<MessageProps> = ({
                 size={ICON_SIZE}
               />
 
-              <div className="text-lg font-semibold">Prompt</div>
+              <div className="text-sm font-semibold">
+                {t("research.ui.parameters.prompt")}
+              </div>
             </div>
           ) : (
-            <div className="flex items-center space-x-3">
+            <div className="message-author flex items-center gap-2">
               {message.role === "assistant" ? (
                 messageAssistantImage ? (
                   <Image
@@ -216,13 +223,17 @@ export const Message: FC<MessageProps> = ({
                   />
                 ) : (
                   <WithTooltip
-                    display={<div>{modelDetails?.modelName || message.model}</div>}
+                    display={
+                      <div>{modelDetails?.modelName || message.model}</div>
+                    }
                     trigger={
-                      <ModelIcon
-                        provider={modelDetails?.provider || "custom"}
-                        height={ICON_SIZE}
-                        width={ICON_SIZE}
-                      />
+                      <span aria-hidden="true">
+                        <ModelIcon
+                          provider={modelDetails?.provider || "custom"}
+                          height={ICON_SIZE}
+                          width={ICON_SIZE}
+                        />
+                      </span>
                     }
                   />
                 )
@@ -241,7 +252,7 @@ export const Message: FC<MessageProps> = ({
                 />
               )}
 
-              <div className="min-w-0 truncate pr-16 font-semibold">
+              <div className="min-w-0 truncate pr-16 text-sm font-semibold">
                 {message.role === "assistant"
                   ? message.assistant_id
                     ? assistants.find(
@@ -250,7 +261,9 @@ export const Message: FC<MessageProps> = ({
                     : selectedAssistant
                       ? selectedAssistant?.name
                       : modelDetails?.modelName || message.model
-                  : (profile?.display_name ?? profile?.username)}
+                  : profile?.display_name ||
+                    profile?.username ||
+                    t("research.ui.you")}
               </div>
             </div>
           )}

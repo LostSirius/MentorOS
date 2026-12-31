@@ -69,7 +69,7 @@ function ListEditor({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+        <span className="text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
           {label}
         </span>
         <button
@@ -100,7 +100,7 @@ function ListEditor({
                 next[i] = e.target.value
                 onChange(next)
               }}
-              className="w-full rounded-xl border border-stone-200 bg-[#fafaf8] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
+              className="w-full rounded-xl border border-stone-200 bg-[var(--field)] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
             />
             <button
               type="button"
@@ -119,7 +119,7 @@ function ListEditor({
           </div>
         ))}
         {values.length === 0 ? (
-          <p className="text-[11px] text-stone-600 dark:text-white/65">
+          <p className="text-xs text-stone-600 dark:text-white/65">
             {placeholder}
           </p>
         ) : null}
@@ -131,7 +131,7 @@ function ListEditor({
 function EvidenceExcerpts({ evidence }: { evidence?: ExperimentEvidence[] }) {
   if (!evidence?.length) return null
   return (
-    <ul className="mt-1 space-y-1 text-[11px] text-stone-600 dark:text-white/65">
+    <ul className="mt-1 space-y-1 text-xs text-stone-600 dark:text-white/65">
       {evidence.map(({ source, quote }, i) => (
         <li key={i} className="whitespace-pre-wrap break-words">
           <code>[{source}]</code> {quote}
@@ -161,7 +161,7 @@ function ResultInputs({
         const label = kind + ":" + (i + 1)
         return (
           <div key={label}>
-            <div className="mb-1 flex items-center justify-between text-[10px] text-stone-600 dark:text-white/65">
+            <div className="mb-1 flex items-center justify-between text-xs text-stone-600 dark:text-white/65">
               <label htmlFor={"experiment-" + label}>{label}</label>
               {value || entries.length > 1 ? (
                 <button
@@ -188,7 +188,7 @@ function ResultInputs({
               }}
               rows={5}
               placeholder={placeholder}
-              className="w-full resize-y rounded-xl border border-stone-200 bg-[#fafaf8] px-3 py-2 font-mono text-[11px] outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/80"
+              className="w-full resize-y rounded-xl border border-stone-200 bg-[var(--field)] px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/80"
             />
           </div>
         )
@@ -547,7 +547,7 @@ export const ExperimentResearchPage: FC = () => {
       return "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200"
     if (sev === "CLEAR")
       return "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
-    return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+    return "border-stone-200 bg-stone-50 text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
   }
 
   return (
@@ -555,14 +555,16 @@ export const ExperimentResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="experiment"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.experiment.badge")}
           >
-            <IconFlask size={12} />
-            {t("research.experiment.badge")}
-          </div>
+            <IconFlask size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.experiment.title")}
+        hasResults={Boolean(record)}
         subtitle={t("research.experiment.subtitle")}
         actions={
           <ModuleExportActions
@@ -574,14 +576,17 @@ export const ExperimentResearchPage: FC = () => {
       />
 
       {/* Seed */}
-      <div className="mt-5 rounded-3xl border border-stone-200/90 bg-white/90 p-3 dark:border-white/[0.08] dark:bg-[#12151a]/90">
+      <div className="research-card mt-5 p-3">
+        <label className="research-label" htmlFor="research-experiment-seed">
+          {t("research.ui.experimentSeed")}
+        </label>
         <textarea
-          aria-label={t("research.experiment.seedPlaceholder")}
+          id="research-experiment-seed"
           value={ideaText}
           onChange={e => setIdeaText(e.target.value)}
           rows={4}
           placeholder={t("research.experiment.seedPlaceholder")}
-          className="w-full resize-y rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-3 text-sm outline-none ring-violet-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
+          className="w-full resize-y rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-3 text-sm outline-none ring-violet-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
         />
         {seedDocuments.length > TEXT_LIMITS.proposal && (
           <p
@@ -599,7 +604,7 @@ export const ExperimentResearchPage: FC = () => {
             {seedFiles.map((f, i) => (
               <span
                 key={`${f.name}-${i}`}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
               >
                 {f.name}
                 <button
@@ -619,7 +624,7 @@ export const ExperimentResearchPage: FC = () => {
             <button
               type="button"
               onClick={() => setSeedFiles([])}
-              className="text-[11px] text-stone-600 hover:text-stone-900 dark:text-white/65 dark:hover:text-white"
+              className="text-xs text-stone-600 hover:text-stone-900 dark:text-white/65 dark:hover:text-white"
             >
               {t("research.experiment.clearFiles")}
             </button>
@@ -631,7 +636,7 @@ export const ExperimentResearchPage: FC = () => {
             type="button"
             disabled={busy}
             onClick={() => seedFileRef.current?.click()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
           >
             <IconFileUpload size={14} />
             {t("research.experiment.uploadSeed")}
@@ -647,17 +652,17 @@ export const ExperimentResearchPage: FC = () => {
           <button
             type="button"
             onClick={importFromIdea}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
           >
             {t("research.experiment.importIdea")}
             {ideaCard ? (
-              <span className="rounded-md bg-violet-700/10 px-1.5 py-0.5 text-[10px] text-violet-800 dark:bg-violet-400/10 dark:text-violet-200">
+              <span className="rounded-md bg-violet-700/10 px-1.5 py-0.5 text-xs text-violet-800 dark:bg-violet-400/10 dark:text-violet-200">
                 1
               </span>
             ) : null}
           </button>
           {ideaCard ? (
-            <span className="max-w-xs truncate text-[11px] text-stone-600 dark:text-white/65">
+            <span className="max-w-xs truncate text-xs text-stone-600 dark:text-white/65">
               {ideaCard.title}
             </span>
           ) : null}
@@ -665,7 +670,7 @@ export const ExperimentResearchPage: FC = () => {
             type="button"
             disabled={busy}
             onClick={draftRecipe}
-            className="ml-auto inline-flex h-9 items-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-violet-400 dark:text-stone-950 dark:hover:bg-violet-300"
+            className="research-primary ml-auto inline-flex h-9 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
           >
             {experimentLoading ? (
               <IconLoader2 size={15} className="animate-spin" />
@@ -675,7 +680,7 @@ export const ExperimentResearchPage: FC = () => {
             {t("research.experiment.draft")}
           </button>
         </div>
-        <p className="mt-2 text-[10px] text-stone-600 dark:text-white/65">
+        <p className="mt-2 text-xs text-stone-600 dark:text-white/65">
           {t("research.experiment.uploadSeedHint")}
         </p>
       </div>
@@ -686,21 +691,21 @@ export const ExperimentResearchPage: FC = () => {
         </p>
       ) : null}
 
-      {!record && !experimentLoading ? (
-        <p className="mt-10 text-center text-sm text-stone-600 dark:text-white/65">
-          {t("research.experiment.emptyHint")}
-        </p>
-      ) : null}
-
       {record ? (
-        <div className="mt-6 space-y-5">
+        <div
+          id="research-output-experiment"
+          tabIndex={-1}
+          role="region"
+          aria-label={t("research.ui.jump.experiment")}
+          className="mt-6 space-y-5"
+        >
           {/* Status + gates */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-violet-700/20 bg-violet-700/[0.08] px-2.5 py-1 text-[11px] font-medium text-violet-900 dark:border-violet-400/25 dark:bg-violet-400/10 dark:text-violet-200">
+            <span className="rounded-full border border-violet-700/20 bg-violet-700/[0.08] px-2.5 py-1 text-xs font-medium text-violet-900 dark:border-violet-400/25 dark:bg-violet-400/10 dark:text-violet-200">
               {statusLabel(record.status)}
             </span>
             {record.ideaTitle ? (
-              <span className="text-[11px] text-stone-600 dark:text-white/65">
+              <span className="text-xs text-stone-600 dark:text-white/65">
                 {record.ideaTitle}
               </span>
             ) : null}
@@ -710,7 +715,7 @@ export const ExperimentResearchPage: FC = () => {
                   type="button"
                   onClick={lockRecipe}
                   disabled={busy || !canLockRecipe(record)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-stone-900 px-3 text-xs font-medium text-white disabled:opacity-40 dark:bg-violet-500 dark:text-stone-950"
+                  className="research-primary inline-flex h-9 items-center gap-1.5 px-3 text-xs font-medium disabled:opacity-40"
                 >
                   <IconLock size={14} />
                   {t("research.experiment.lock")}
@@ -720,7 +725,7 @@ export const ExperimentResearchPage: FC = () => {
                   type="button"
                   onClick={unlockRecipe}
                   disabled={busy}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
                 >
                   <IconLockOpen size={14} />
                   {t("research.experiment.unlock")}
@@ -737,7 +742,7 @@ export const ExperimentResearchPage: FC = () => {
                 .map(g => (
                   <span
                     key={g.id}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] ${gateTone(g.severity)}`}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${gateTone(g.severity)}`}
                     title={g.fixHint}
                   >
                     [{g.severity}] {g.message}
@@ -746,7 +751,7 @@ export const ExperimentResearchPage: FC = () => {
             </div>
           ) : (
             <span
-              className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] ${gateTone("CLEAR")}`}
+              className={`inline-flex rounded-full border px-2.5 py-1 text-xs ${gateTone("CLEAR")}`}
             >
               {t("research.experiment.gatesClear")}
             </span>
@@ -757,7 +762,7 @@ export const ExperimentResearchPage: FC = () => {
             disabled={busy}
             className="grid min-w-0 gap-4 pane-lg:grid-cols-2"
           >
-            <div className="space-y-4 rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel space-y-4 rounded-[1.35rem] p-4">
               <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.experiment.recipeTitle")}
               </h2>
@@ -771,7 +776,7 @@ export const ExperimentResearchPage: FC = () => {
                 />
                 <div className={locked ? "opacity-70" : undefined}>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                       {t("research.experiment.baselines")}
                     </span>
                     <button
@@ -812,7 +817,7 @@ export const ExperimentResearchPage: FC = () => {
                               next[i] = { ...b, name: e.target.value }
                               updateBaselines(next)
                             }}
-                            className="w-full rounded-lg border border-stone-200 bg-[#fafaf8] px-2 py-1.5 text-xs disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
+                            className="w-full rounded-lg border border-stone-200 bg-[var(--field)] px-2 py-1.5 text-xs disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
                           />
                           <select
                             aria-label={
@@ -831,7 +836,7 @@ export const ExperimentResearchPage: FC = () => {
                               }
                               updateBaselines(next)
                             }}
-                            className="rounded-lg border border-stone-200 bg-white px-2 text-[10px] disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/70"
+                            className="rounded-lg border border-stone-200 bg-white px-2 text-xs disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/70"
                           >
                             <option value="">L?</option>
                             {["L0", "L1", "L2", "L3"].map(l => (
@@ -871,7 +876,7 @@ export const ExperimentResearchPage: FC = () => {
                             next[i] = { ...b, why: e.target.value }
                             updateBaselines(next)
                           }}
-                          className="mt-1.5 w-full rounded-lg border border-stone-200 bg-[#fafaf8] px-2 py-1.5 text-xs disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/70"
+                          className="mt-1.5 w-full rounded-lg border border-stone-200 bg-[var(--field)] px-2 py-1.5 text-xs disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/70"
                         />
                       </div>
                     ))}
@@ -892,7 +897,7 @@ export const ExperimentResearchPage: FC = () => {
               </div>
             </div>
 
-            <div className="space-y-4 rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel space-y-4 rounded-[1.35rem] p-4">
               <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.experiment.planTitle")}
               </h2>
@@ -912,7 +917,7 @@ export const ExperimentResearchPage: FC = () => {
                   }
                 />
                 <div className={locked ? "opacity-70" : undefined}>
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                     {t("research.experiment.failure")}
                   </div>
                   <textarea
@@ -923,7 +928,7 @@ export const ExperimentResearchPage: FC = () => {
                     onChange={e =>
                       patchRecord({ failureCriteria: e.target.value })
                     }
-                    className="w-full resize-none rounded-xl border border-stone-200 bg-[#fafaf8] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
+                    className="w-full resize-none rounded-xl border border-stone-200 bg-[var(--field)] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
                   />
                 </div>
                 <ListEditor
@@ -935,7 +940,7 @@ export const ExperimentResearchPage: FC = () => {
                   }
                 />
                 <div className={locked ? "opacity-70" : undefined}>
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                     {t("research.experiment.compute")}
                   </div>
                   <textarea
@@ -944,7 +949,7 @@ export const ExperimentResearchPage: FC = () => {
                     disabled={locked}
                     rows={2}
                     onChange={e => patchRecord({ computePlan: e.target.value })}
-                    className="w-full resize-none rounded-xl border border-stone-200 bg-[#fafaf8] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
+                    className="w-full resize-none rounded-xl border border-stone-200 bg-[var(--field)] px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-violet-700/30 disabled:cursor-not-allowed dark:border-white/10 dark:bg-black/20 dark:text-white/85"
                   />
                 </div>
               </div>
@@ -953,10 +958,10 @@ export const ExperimentResearchPage: FC = () => {
 
           {(record.checklist || []).length > 0 ? (
             <div className="rounded-2xl border border-stone-200/80 bg-white/70 px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                 {t("research.experiment.checklist")}
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-xs text-stone-600 dark:text-white/55">
+              <ul className="list-disc space-y-1 pl-4 text-xs text-stone-600 dark:text-white/70">
                 {record.checklist!.map((c, i) => (
                   <li key={i}>{c}</li>
                 ))}
@@ -965,13 +970,13 @@ export const ExperimentResearchPage: FC = () => {
           ) : null}
 
           {/* Results */}
-          <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+          <div className="research-panel rounded-[1.35rem] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.experiment.resultsTitle")}
               </h2>
               {!locked ? (
-                <span className="text-[11px] text-stone-600 dark:text-white/65">
+                <span className="text-xs text-stone-600 dark:text-white/65">
                   {t("research.experiment.resultsLockedHint")}
                 </span>
               ) : null}
@@ -982,7 +987,7 @@ export const ExperimentResearchPage: FC = () => {
                   type="button"
                   disabled={!locked || busy}
                   onClick={() => resultFileRef.current?.click()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 disabled:opacity-40 dark:border-white/15 dark:text-white/55"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 disabled:opacity-40 dark:border-white/15 dark:text-white/70"
                 >
                   <IconFileUpload size={14} />
                   {t("research.experiment.uploadResults")}
@@ -995,7 +1000,7 @@ export const ExperimentResearchPage: FC = () => {
                   className="hidden"
                   onChange={e => onPickFiles(e.target.files, true)}
                 />
-                <span className="text-[10px] text-stone-600 dark:text-white/65">
+                <span className="text-xs text-stone-600 dark:text-white/65">
                   {t("research.experiment.uploadResultsHint")}
                 </span>
               </div>
@@ -1034,7 +1039,7 @@ export const ExperimentResearchPage: FC = () => {
                   type="button"
                   disabled={!locked || busy || !hasInput}
                   onClick={interpretResults}
-                  className="inline-flex h-9 items-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-violet-500 dark:text-stone-950"
+                  className="research-primary inline-flex h-9 items-center gap-2 px-4 text-sm font-medium disabled:opacity-50"
                 >
                   {experimentLoading ? (
                     <IconLoader2 size={15} className="animate-spin" />
@@ -1044,7 +1049,7 @@ export const ExperimentResearchPage: FC = () => {
                   {t("research.experiment.interpret")}
                 </button>
               </div>
-              <p className="mt-2 text-[10px] text-stone-600 dark:text-white/65">
+              <p className="mt-2 text-xs text-stone-600 dark:text-white/65">
                 {t("research.experiment.honestyHint")}
               </p>
             </div>
@@ -1054,12 +1059,12 @@ export const ExperimentResearchPage: FC = () => {
           {hasAttachedResults(record) &&
           record.status === "interpreted" &&
           record.interpretation ? (
-            <div className="rounded-[1.35rem] border border-stone-200/90 bg-white p-4 dark:border-white/[0.07] dark:bg-[#12151a]">
+            <div className="research-panel rounded-[1.35rem] p-4">
               <h2 className="mb-3 text-sm font-semibold text-stone-800 dark:text-white/85">
                 {t("research.experiment.interpTitle")}
               </h2>
               {record.interpretation.summary ? (
-                <p className="mb-3 text-sm text-stone-600 dark:text-white/55">
+                <p className="mb-3 text-sm text-stone-600 dark:text-white/70">
                   {record.interpretation.summary}
                 </p>
               ) : null}
@@ -1071,7 +1076,7 @@ export const ExperimentResearchPage: FC = () => {
                       className="rounded-xl border border-stone-100 px-3 py-2 text-xs dark:border-white/[0.05]"
                     >
                       <span
-                        className={`mr-2 rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
+                        className={`mr-2 rounded-md px-1.5 py-0.5 font-mono text-xs ${
                           o.outcome === "support"
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                             : o.outcome === "reject"
@@ -1094,15 +1099,15 @@ export const ExperimentResearchPage: FC = () => {
               </div>
               {(record.interpretation.claimChecks || []).length > 0 ? (
                 <div className="mt-4 space-y-1.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-white/65">
                     {t("research.experiment.claims")}
                   </div>
                   {record.interpretation.claimChecks!.map((c, i) => (
                     <div
                       key={i}
-                      className="flex flex-wrap items-start gap-2 text-xs text-stone-600 dark:text-white/55"
+                      className="flex flex-wrap items-start gap-2 text-xs text-stone-600 dark:text-white/70"
                     >
-                      <span className="shrink-0 font-mono text-[10px] text-stone-600 dark:text-white/65">
+                      <span className="shrink-0 font-mono text-xs text-stone-600 dark:text-white/65">
                         {c.verdict}
                       </span>
                       <div>

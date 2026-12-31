@@ -26,6 +26,10 @@ import type { ResearchInputStore } from "@/lib/research-inputs"
 import { cn } from "@/lib/utils"
 import {
   IconArchive,
+  IconArrowsMaximize,
+  IconArrowsMinimize,
+  IconSearch,
+  IconX,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -47,6 +51,8 @@ const ARCHIVE_ICON_BUTTON = cn(
 
 interface ArchiveSidebarProps {
   compact: boolean
+  library?: boolean
+  onLibraryChange?: (open: boolean) => void
   visible: boolean
   collapsed: boolean
   onCollapsedChange: (v: boolean) => void
@@ -62,6 +68,8 @@ interface ArchiveSidebarProps {
 
 export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
   compact,
+  library = false,
+  onLibraryChange,
   visible,
   collapsed,
   onCollapsedChange,
@@ -73,8 +81,9 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
   activeModule,
   archiveReady
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [archives, setArchives] = useState<ResearchArchive[]>([])
+  const [query, setQuery] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState("")
   const renameButton = useRef<HTMLButtonElement>(null)
@@ -223,6 +232,10 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
   ])
 
   const persistCollapse = (v: boolean) => {
+    if (v) {
+      setQuery("")
+      onLibraryChange?.(false)
+    }
     if (compact && v)
       document.getElementById("research-archive-toggle")?.focus()
     onCollapsedChange(v)
@@ -284,6 +297,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       const hasData = hasResearchData(snap)
       if (hasData) await saveCurrent(snap)
       const archive = await createArchive({ activeModule })
+      setQuery("")
       track(archive)
       applySnapshot(emptySnapshot())
       refresh()
@@ -329,6 +343,10 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       applySnapshot(archive.snapshot)
       setActive(id)
       if (compact) persistCollapse(true)
+      if (library) {
+        setQuery("")
+        onLibraryChange?.(false)
+      }
       refresh()
       announceSave(
         t("research.archive.toastLoaded", {
@@ -382,6 +400,14 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
       )
       if (!renamed) throw new ArchiveConflict()
       if (renamed.id === activeArchiveId) track(renamed)
+      // Keep the row and its keyboard focus visible after an in-place rename.
+      if (
+        query &&
+        !renamed.title
+          .toLocaleLowerCase()
+          .includes(query.trim().toLocaleLowerCase())
+      )
+        setQuery("")
       setEditingId(null)
       refresh()
     })
@@ -399,6 +425,20 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
         )
       : ""
 
+  const canSearch = (compact || library || archives.length >= 4) && !collapsed
+  const filter = canSearch ? query.trim().toLocaleLowerCase() : ""
+  const entries = filter
+    ? archives.filter(entry => entry.title.toLocaleLowerCase().includes(filter))
+    : archives
+  const libraryLabel = t(
+    library ? "research.ui.restoreNav" : "research.ui.fullLibrary"
+  )
+  const dateFormat = new Intl.DateTimeFormat(i18n.language, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  })
   return (
     <aside
       id="research-archives"
@@ -417,34 +457,49 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
         persistCollapse(true)
       }}
       className={cn(
-        "flex h-full shrink-0 flex-col overflow-hidden border-r border-stone-200/90 bg-white/90 transition-[width] duration-300 ease-out motion-reduce:transition-none dark:border-white/[0.06] dark:bg-[#0e1014]/95",
-        compact ? "min-h-0 w-full flex-1" : collapsed ? "w-10" : "w-[240px]",
+        "archive-section flex min-h-0 flex-col overflow-hidden",
+        compact ? "w-full flex-1" : collapsed ? "shrink-0" : "flex-1",
         !visible && "hidden"
       )}
     >
       <div
         className={cn(
-          "flex shrink-0 items-center",
-          collapsed
-            ? "flex-col py-3"
-            : "gap-1.5 border-b border-stone-100 p-2.5 dark:border-white/[0.05]"
+          "archive-heading flex shrink-0 items-center",
+          collapsed ? "justify-center" : "gap-1"
         )}
       >
         {!collapsed && (
           <>
             <IconArchive
+              className="archive-icon"
               aria-hidden="true"
-              size={16}
-              className="text-teal-700 dark:text-teal-300"
+              size={17}
             />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-stone-800 dark:text-white/90">
-                {t("research.archive.title")}
-              </p>
-              <p className="text-xs text-stone-600 dark:text-stone-300">
-                {t("research.archive.subtitle")}
-              </p>
-            </div>
+            <span
+              className="min-w-0 flex-1 text-sm font-semibold"
+              title={t("research.archive.subtitle")}
+            >
+              {t("research.archive.title")}
+            </span>
+            {!compact && onLibraryChange && (
+              <button
+                type="button"
+                title={libraryLabel}
+                aria-label={libraryLabel}
+                aria-pressed={library}
+                onClick={() => {
+                  setQuery("")
+                  onLibraryChange(!library)
+                }}
+                className={ARCHIVE_ICON_BUTTON}
+              >
+                {library ? (
+                  <IconArrowsMinimize size={16} />
+                ) : (
+                  <IconArrowsMaximize size={16} />
+                )}
+              </button>
+            )}
           </>
         )}
         <button
@@ -463,16 +518,11 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
         >
           {collapsed ? (
             <>
-              <IconChevronRight aria-hidden="true" size={18} />
-              <IconArchive
-                aria-hidden="true"
-                size={18}
-                className="text-teal-700 dark:text-teal-300"
-              />
-              <span className="text-xs font-medium [writing-mode:vertical-rl]">
-                {t("research.archive.short")}
-              </span>
+              <IconArchive aria-hidden="true" size={19} />
+              <IconChevronRight aria-hidden="true" size={14} />
             </>
+          ) : compact ? (
+            <IconX aria-hidden="true" size={18} />
           ) : (
             <IconChevronLeft aria-hidden="true" size={18} />
           )}
@@ -495,7 +545,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
             {t("research.archive.storageError")}
           </p>
         )}
-        <div className="flex shrink-0 gap-2 border-b border-stone-100 p-2 dark:border-white/[0.05]">
+        <div className="archive-actions flex shrink-0 gap-2">
           <button
             ref={newButton}
             type="button"
@@ -521,7 +571,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 px-2.5 py-2 dark:border-white/[0.05]">
+        <div className="archive-auto flex shrink-0 items-center justify-between gap-2">
           <span className="min-w-0 flex-1">
             <label
               htmlFor="research-autosave"
@@ -583,14 +633,49 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
           </button>
         </div>
 
-        <div className="min-h-24 flex-1 scroll-py-2 overflow-y-auto p-2">
-          {archives.length === 0 ? (
-            <p className="px-1 py-6 text-center text-xs leading-relaxed text-stone-600 dark:text-stone-300">
-              {t("research.archive.empty")}
-            </p>
+        {canSearch && archives.length > 0 && (
+          <div className="archive-search">
+            <IconSearch size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label={t("research.ui.searchArchive")}
+              placeholder={t("research.ui.searchArchive")}
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Escape" && query && !e.nativeEvent.isComposing) {
+                  e.stopPropagation()
+                  e.preventDefault()
+                  setQuery("")
+                }
+              }}
+            />
+          </div>
+        )}
+        <div className="archive-list min-h-24 flex-1 scroll-py-2 overflow-y-auto">
+          {entries.length === 0 ? (
+            <div className="archive-empty">
+              <IconArchive size={23} aria-hidden="true" stroke={1.5} />
+              <p>
+                {t(
+                  archives.length
+                    ? "research.ui.noMatch"
+                    : "research.archive.empty"
+                )}
+              </p>
+              {archives.length > 0 && (
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => setQuery("")}
+                >
+                  {t("research.ui.clearSearch")}
+                </button>
+              )}
+            </div>
           ) : (
-            <ul className="space-y-1.5">
-              {archives.map(archive => {
+            <ul className="space-y-2">
+              {entries.map(archive => {
                 const active = archive.id === activeArchiveId
                 const progress = summarizeArchive(archive)
                 const dots = moduleProgress(archive.snapshot)
@@ -667,12 +752,13 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
                           </span>
                           <span aria-hidden="true">·</span>
                           <time dateTime={archive.updatedAt}>
-                            {new Date(archive.updatedAt).toLocaleString()}
+                            {Number.isFinite(Date.parse(archive.updatedAt)) &&
+                              dateFormat.format(new Date(archive.updatedAt))}
                           </time>
                         </span>
                         <span
                           aria-hidden="true"
-                          className="mt-1.5 flex flex-wrap gap-1"
+                          className="archive-progress mt-1.5 flex gap-1"
                         >
                           {dots.map(d => (
                             <span
@@ -689,7 +775,7 @@ export const ArchiveSidebar: FC<ArchiveSidebarProps> = ({
                         </span>
                       </button>
                     )}
-                    <div className="mt-1.5 flex items-center justify-end gap-2">
+                    <div className="archive-row-actions mt-1.5 flex items-center justify-end gap-1">
                       <button
                         ref={
                           editingId === archive.id ? renameButton : undefined

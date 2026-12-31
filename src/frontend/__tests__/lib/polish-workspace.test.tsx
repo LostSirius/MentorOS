@@ -425,7 +425,7 @@ it.each(["author edit", "archive aborted", "switch page", "notes changed"])(
     if (action === "archive aborted") controller.abort()
     if (action === "notes changed")
       change(
-        screen.getByLabelText("research.polish.materialsPlaceholder"),
+        screen.getByLabelText("research.ui.polishNotes"),
         "New notes"
       )
     if (action === "switch page") page.rerender(<Harness visible={false} />)

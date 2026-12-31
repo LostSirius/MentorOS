@@ -80,17 +80,17 @@ const PaperRow: FC<{
   isZh: boolean
   authorsUnknown: string
 }> = ({ paper, isZh, authorsUnknown }) => (
-  <article className="group relative overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-4 transition hover:border-sky-600/30 dark:border-white/[0.07] dark:bg-[#12151a] dark:hover:border-sky-400/25">
+  <article className="research-panel group relative overflow-hidden p-4 transition hover:border-sky-600/30 dark:hover:border-sky-400/25">
     <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-sky-500/[0.04] blur-2xl transition group-hover:bg-sky-500/[0.08]" />
     <div className="relative mb-2 flex flex-wrap items-center gap-1.5">
-      <span className="rounded-md bg-stone-900 px-1.5 py-0.5 font-mono text-[10px] text-white dark:bg-white/15">
+      <span className="rounded-md bg-stone-900 px-1.5 py-0.5 font-mono text-xs text-white dark:bg-white/15">
         {paper.id}
       </span>
-      <span className="text-[11px] tabular-nums text-stone-600 dark:text-white/65">
+      <span className="text-xs tabular-nums text-stone-600 dark:text-white/65">
         {paper.year}
       </span>
       {paper.evidenceLevel && (
-        <span className="rounded-md bg-sky-700/10 px-1.5 py-0.5 text-[10px] text-sky-900 dark:text-sky-200">
+        <span className="rounded-md bg-sky-700/10 px-1.5 py-0.5 text-xs text-sky-900 dark:text-sky-200">
           {paper.evidenceLevel} ·{" "}
           {paper.evidenceLevel === "L2"
             ? isZh
@@ -102,19 +102,19 @@ const PaperRow: FC<{
         </span>
       )}
       {paper.venue ? (
-        <span className="max-w-[160px] truncate rounded-md bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600 dark:bg-white/10 dark:text-white/55 dark:text-white/65">
+        <span className="max-w-[160px] truncate rounded-md bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600 dark:bg-white/10 dark:text-white/65 dark:text-white/70">
           {paper.venue}
         </span>
       ) : null}
       {typeof paper.citationCount === "number" ? (
-        <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+        <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
           {isZh ? "被引" : "Cited"} {paper.citationCount}
         </span>
       ) : null}
       {(paper.sources || []).map(s => (
         <span
           key={s}
-          className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-stone-600 dark:bg-white/10 dark:text-white/55 dark:text-white/65"
+          className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-xs uppercase tracking-wide text-stone-600 dark:bg-white/10 dark:text-white/65 dark:text-white/70"
         >
           {SOURCE_SHORT[s] || s}
         </span>
@@ -132,11 +132,11 @@ const PaperRow: FC<{
         className="ml-1 inline opacity-40 dark:opacity-70"
       />
     </a>
-    <p className="relative mt-1 text-[11px] text-stone-600 dark:text-white/65">
+    <p className="relative mt-1 text-xs text-stone-600 dark:text-white/65">
       {paper.authors?.slice(0, 4).join(", ") || authorsUnknown}
       {(paper.authors?.length || 0) > 4 ? " et al." : ""}
     </p>
-    <p className="relative mt-2 text-[12px] leading-relaxed text-stone-600 dark:text-white/70">
+    <p className="relative mt-2 text-xs leading-relaxed text-stone-600 dark:text-white/70">
       {citedText(paper.brief || paper.summary, [paper])}
     </p>
     {!!paper.sameTitleIds?.length && (
@@ -157,7 +157,7 @@ const PaperRow: FC<{
     )}
     <div className="relative mt-3 flex flex-wrap gap-1.5">
       {paper.method ? (
-        <span className="rounded-full border border-stone-200 px-2 py-0.5 text-[10px] text-stone-600 dark:border-white/15 dark:text-white/55 dark:text-white/65">
+        <span className="rounded-full border border-stone-200 px-2 py-0.5 text-xs text-stone-600 dark:border-white/15 dark:text-white/65 dark:text-white/70">
           {paper.method}
         </span>
       ) : null}
@@ -166,7 +166,7 @@ const PaperRow: FC<{
           href={literatureLink(paper.code.url)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-stone-900 px-2 py-0.5 text-[10px] text-white dark:bg-white/15"
+          className="inline-flex items-center gap-1 rounded-full bg-stone-900 px-2 py-0.5 text-xs text-white dark:bg-white/15"
         >
           <IconBrandGithub size={11} />
           {isZh ? "候选代码" : "Code candidate"}
@@ -473,14 +473,16 @@ export const LiteratureResearchPage: FC = () => {
       <ModulePageHeader
         moduleId="literature"
         badge={
-          <div
-            className={`mb-2 inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${accent.badge}`}
+          <span
+            aria-hidden="true"
+            className={`module-symbol ${accent.badge}`}
+            title={t("research.literature.badge")}
           >
-            <IconWorld size={12} />
-            {t("research.literature.badge")}
-          </div>
+            <IconWorld size={21} stroke={1.7} />
+          </span>
         }
         title={t("research.literature.title")}
+        hasResults={Boolean(result && !literatureReviewLoading)}
         subtitle={t("research.literature.subtitle")}
         actions={
           <ModuleExportActions
@@ -494,16 +496,19 @@ export const LiteratureResearchPage: FC = () => {
       <fieldset
         disabled={literatureReviewLoading}
         aria-label={isZh ? "检索条件" : "Search settings"}
-        className="mt-5 min-w-0 rounded-3xl border border-stone-200/90 bg-white/90 p-3 shadow-[0_1px_0_rgba(0,0,0,0.03)] backdrop-blur dark:border-white/[0.08] dark:bg-[#12151a]/90"
+        className="research-card search-brief mt-5 min-w-0"
       >
-        <div className="space-y-2">
+        <div className="search-fields">
+          <label className="field-label" htmlFor="research-topic">
+            {t("research.ui.topic")}
+          </label>
           <div className="relative">
             <IconSearch
               size={16}
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-600 dark:text-white/65"
             />
             <input
-              aria-label={t("research.literature.topicPlaceholder")}
+              id="research-topic"
               value={topic}
               disabled={literatureReviewLoading}
               onChange={e => changeTopic(e.target.value)}
@@ -516,7 +521,7 @@ export const LiteratureResearchPage: FC = () => {
                   runResearch()
               }}
               placeholder={t("research.literature.topicPlaceholder")}
-              className="w-full rounded-2xl border border-stone-200 bg-[#fafaf8] py-3 pl-10 pr-4 text-sm outline-none ring-sky-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
+              className="w-full rounded-2xl border border-stone-200 bg-[var(--field)] py-3 pl-10 pr-4 text-sm outline-none ring-sky-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/90 dark:placeholder:text-white/60"
             />
           </div>
           {topic.trim() && (
@@ -577,13 +582,16 @@ export const LiteratureResearchPage: FC = () => {
               </div>
             </details>
           )}
+          <label className="field-label" htmlFor="research-preferences">
+            {t("research.ui.notes")} <span>{t("research.ui.optional")}</span>
+          </label>
           <textarea
-            aria-label={t("research.literature.notesPlaceholder")}
+            id="research-preferences"
             value={notes}
             onChange={e => setNotes(e.target.value)}
             rows={2}
             placeholder={t("research.literature.notesPlaceholder")}
-            className="w-full resize-none rounded-2xl border border-stone-200 bg-[#fafaf8] px-4 py-2.5 text-sm outline-none ring-sky-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/80 dark:placeholder:text-white/60"
+            className="w-full resize-none rounded-2xl border border-stone-200 bg-[var(--field)] px-4 py-2.5 text-sm outline-none ring-sky-700/30 placeholder:text-stone-600 focus:ring-2 dark:border-white/10 dark:bg-black/20 dark:text-white/80 dark:placeholder:text-white/60"
           />
           {contextNotes.length > TEXT_LIMITS.literatureNotes && (
             <p
@@ -598,22 +606,23 @@ export const LiteratureResearchPage: FC = () => {
           )}
         </div>
 
-        <div className="mt-2.5 flex flex-col gap-2.5 border-t border-stone-100 pt-2.5 pane-md:flex-row pane-md:items-center pane-md:justify-between dark:border-white/[0.05]">
+        <div className="search-footer">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="text-[10px] font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
+            <span className="text-xs font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
               {t("research.literature.paperCount")}
             </span>
             {paperCountOptions.map(n => (
               <button
                 key={n}
                 type="button"
+                aria-pressed={maxPapers === n && !customPapersInput}
                 onClick={() => {
                   setMaxPapers(n)
                   setCustomPapersInput("")
                 }}
                 className={`min-w-9 rounded-lg px-2 py-1 text-xs font-medium transition ${
                   maxPapers === n && !customPapersInput
-                    ? "bg-stone-900 text-white dark:bg-sky-400 dark:text-stone-950"
+                    ? "research-selected"
                     : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 dark:border-white/10 dark:bg-white/5 dark:text-white/60"
                 }`}
               >
@@ -621,7 +630,7 @@ export const LiteratureResearchPage: FC = () => {
               </button>
             ))}
             <span
-              className={`text-[10px] ${
+              className={`text-xs ${
                 isCustomPaperCount || customPapersInput
                   ? "font-medium text-sky-800 dark:text-sky-300"
                   : "text-stone-600 dark:text-white/65"
@@ -662,7 +671,7 @@ export const LiteratureResearchPage: FC = () => {
                   : "border-stone-200 dark:border-white/10"
               }`}
             />
-            <span className="text-[10px] text-stone-600 dark:text-white/65">
+            <span className="count-hint">
               {t("research.literature.paperCountHint")}
               {isCustomPaperCount || customPapersInput ? (
                 <span className="ml-1 font-medium text-sky-800 dark:text-sky-300">
@@ -672,11 +681,11 @@ export const LiteratureResearchPage: FC = () => {
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="search-submit flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/55"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 text-xs text-stone-600 dark:border-white/15 dark:text-white/70"
             >
               <IconFileUpload size={14} />
               {t("research.literature.upload")}
@@ -685,7 +694,7 @@ export const LiteratureResearchPage: FC = () => {
               type="button"
               disabled={literatureReviewLoading}
               onClick={runResearch}
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-medium text-white transition hover:bg-stone-800 disabled:opacity-50 dark:bg-sky-400 dark:text-stone-950 dark:hover:bg-sky-300"
+              className="research-primary inline-flex h-9 items-center justify-center gap-2 px-4 text-sm font-medium transition disabled:opacity-50"
             >
               {literatureReviewLoading ? (
                 <IconLoader2 size={15} className="animate-spin" />
@@ -710,7 +719,7 @@ export const LiteratureResearchPage: FC = () => {
         {(liveDomains.length > 0 || livePlan) && topic.trim() && (
           <div className="mt-3 space-y-2 border-t border-stone-100 pt-3 dark:border-white/[0.05]">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
+              <span className="inline-flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
                 <IconLanguage size={12} />
                 {t("research.literature.domainBackground")}
               </span>
@@ -718,7 +727,7 @@ export const LiteratureResearchPage: FC = () => {
                 liveDomains.map(d => (
                   <span
                     key={d.id}
-                    className="rounded-full bg-sky-700/10 px-2.5 py-1 text-[11px] text-sky-900 dark:bg-sky-400/10 dark:text-sky-200"
+                    className="rounded-full bg-sky-700/10 px-2.5 py-1 text-xs text-sky-900 dark:bg-sky-400/10 dark:text-sky-200"
                     title={isZh ? d.labelEn : d.labelZh}
                   >
                     {isZh ? d.labelZh : d.labelEn}
@@ -728,7 +737,7 @@ export const LiteratureResearchPage: FC = () => {
                   </span>
                 ))
               ) : (
-                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] text-stone-600 dark:bg-white/5 dark:text-white/45 dark:text-white/65">
+                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600 dark:bg-white/5 dark:text-white/65">
                   {(isZh ? livePlan?.backgroundZh : livePlan?.backgroundEn) ||
                     t("research.literature.generalDomain")}
                 </span>
@@ -736,17 +745,17 @@ export const LiteratureResearchPage: FC = () => {
             </div>
             {livePlan?.primaryEn && livePlan.primaryEn !== topic.trim() ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
+                <span className="text-xs font-medium uppercase tracking-wide text-stone-600 dark:text-white/65">
                   {t("research.literature.bilingualMap")}
                 </span>
-                <span className="max-w-full truncate rounded-lg border border-stone-200/80 bg-[#fafaf8] px-2.5 py-1 text-[11px] text-stone-600 dark:border-white/10 dark:bg-black/20 dark:text-white/55">
+                <span className="max-w-full truncate rounded-lg border border-stone-200/80 bg-[var(--field)] px-2.5 py-1 text-xs text-stone-600 dark:border-white/10 dark:bg-black/20 dark:text-white/70">
                   <span className="text-stone-600 dark:text-white/65">
                     {t("research.literature.topicLabel")}
                   </span>{" "}
                   {topic.trim().slice(0, 48)}
                   {topic.trim().length > 48 ? "…" : ""}
                   <span className="mx-1.5 text-stone-300">→</span>
-                  <span className="font-mono text-[10px] text-sky-800 dark:text-sky-300">
+                  <span className="font-mono text-xs text-sky-800 dark:text-sky-300">
                     {livePlan.primaryEn}
                   </span>
                 </span>
@@ -760,7 +769,7 @@ export const LiteratureResearchPage: FC = () => {
             {files.map((f, i) => (
               <span
                 key={`${f.name}-${i}`}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/55"
+                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-xs text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70"
               >
                 {f.name}
                 <button
@@ -777,7 +786,7 @@ export const LiteratureResearchPage: FC = () => {
             <button
               type="button"
               onClick={() => setFiles([])}
-              className="inline-flex items-center gap-1 text-[11px] text-stone-600 dark:text-white/65"
+              className="inline-flex items-center gap-1 text-xs text-stone-600 dark:text-white/65"
             >
               <IconTrash size={11} /> {t("research.literature.clearFiles")}
             </button>
@@ -800,34 +809,46 @@ export const LiteratureResearchPage: FC = () => {
       )}
 
       {!result && !literatureReviewLoading && (
-        <div className="mx-auto flex max-w-lg flex-col items-center py-16 text-center">
-          <div className="mb-4 grid grid-cols-4 gap-2 opacity-80">
-            {["S2", "OA", "CR", "PMC", "PubMed", "DOAJ", "DBLP", "arXiv"].map(
-              s => (
-                <span
-                  key={s}
-                  className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 font-mono text-[10px] text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/65"
+        <div className="search-start">
+          {!topic.trim() && (
+            <div className="search-examples">
+              <p>{t("research.ui.example")}</p>
+              {examples.map(example => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => {
+                    changeTopic(example)
+                    document.getElementById("research-topic")?.focus()
+                  }}
                 >
-                  {s}
-                </span>
-              )
-            )}
-          </div>
-          <p className="text-sm leading-relaxed text-stone-600 dark:text-white/65">
-            {t("research.literature.emptyHint")}
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
-            {examples.map(example => (
-              <button
-                key={example}
-                type="button"
-                onClick={() => changeTopic(example)}
-                className="rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] text-stone-600 transition hover:border-sky-600/30 hover:text-sky-800 dark:border-white/10 dark:bg-white/5 dark:text-white/50 dark:hover:text-sky-300"
-              >
-                {example}
-              </button>
-            ))}
-          </div>
+                  <IconSearch size={15} aria-hidden="true" />
+                  {example}
+                </button>
+              ))}
+            </div>
+          )}
+          <section className="source-directory">
+            <h2>
+              <IconWorld size={18} aria-hidden="true" />
+              {t("research.ui.indexes")}
+            </h2>
+            <ul>
+              {[
+                "arXiv",
+                "Semantic Scholar",
+                "OpenAlex",
+                "Crossref",
+                "Europe PMC",
+                "PubMed",
+                "DOAJ",
+                "DBLP"
+              ].map(source => (
+                <li key={source}>{source}</li>
+              ))}
+            </ul>
+            <p>{t("research.ui.sourceHint")}</p>
+          </section>
         </div>
       )}
 
@@ -856,7 +877,13 @@ export const LiteratureResearchPage: FC = () => {
       )}
 
       {result && !literatureReviewLoading && (
-        <div className="mt-5 space-y-5">
+        <div
+          id="research-output-literature"
+          tabIndex={-1}
+          role="region"
+          aria-label={t("research.ui.jump.literature")}
+          className="mt-5 space-y-5"
+        >
           {(literatureReviewError || topic.trim() !== result.topic) && (
             <p
               role="status"
@@ -881,8 +908,8 @@ export const LiteratureResearchPage: FC = () => {
                     onClick={() => setView(tab.id)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                       active
-                        ? "bg-stone-900 text-white dark:bg-white dark:text-stone-900"
-                        : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/55"
+                        ? "research-selected"
+                        : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/70"
                     }`}
                   >
                     <Icon size={13} />
@@ -893,7 +920,7 @@ export const LiteratureResearchPage: FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {evidenceStats ? (
-                <span className="rounded-full border border-sky-700/20 bg-sky-700/[0.08] px-2.5 py-0.5 text-[10px] font-medium text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200">
+                <span className="rounded-full border border-sky-700/20 bg-sky-700/[0.08] px-2.5 py-0.5 text-xs font-medium text-sky-900 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-200">
                   {t("research.literature.statsSelected", {
                     selected: evidenceStats.selected
                   })}
@@ -907,7 +934,7 @@ export const LiteratureResearchPage: FC = () => {
                   })}
                 </span>
               ) : (
-                <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[10px] text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/45 dark:text-white/65">
+                <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs text-stone-600 dark:border-white/10 dark:bg-white/5 dark:text-white/65">
                   {t("research.literature.statsSelected", {
                     selected: result.papers.length
                   })}
@@ -916,7 +943,7 @@ export const LiteratureResearchPage: FC = () => {
               {sourceBadges.map(s => (
                 <span
                   key={s}
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     SOURCE_COLORS[s] ||
                     "bg-stone-100 text-stone-600 dark:bg-white/5 dark:text-white/40 dark:text-white/65"
                   }`}
@@ -942,14 +969,14 @@ export const LiteratureResearchPage: FC = () => {
 
           {Boolean(result.domains?.length || result.queryPlan) && (
             <div className="rounded-2xl border border-stone-200/80 bg-white/70 px-4 py-3.5 dark:border-white/[0.06] dark:bg-white/[0.03]">
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-600 dark:text-white/65">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-600 dark:text-white/65">
                 {t("research.literature.domainPanel")}
               </div>
               <div className="flex flex-wrap gap-2">
                 {(result.domains || []).map(d => (
                   <span
                     key={d.id}
-                    className="rounded-lg bg-sky-700/[0.08] px-2.5 py-1 text-[11px] text-sky-900 dark:bg-sky-400/10 dark:text-sky-200"
+                    className="rounded-lg bg-sky-700/[0.08] px-2.5 py-1 text-xs text-sky-900 dark:bg-sky-400/10 dark:text-sky-200"
                   >
                     {isZh ? d.labelZh : d.labelEn}{" "}
                     <span className="opacity-80">
@@ -958,7 +985,7 @@ export const LiteratureResearchPage: FC = () => {
                   </span>
                 ))}
                 {!result.domains?.length && result.queryPlan?.backgroundZh ? (
-                  <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-[11px] text-stone-600 dark:bg-white/5 dark:text-white/45 dark:text-white/65">
+                  <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs text-stone-600 dark:bg-white/5 dark:text-white/65">
                     {isZh
                       ? result.queryPlan.backgroundZh
                       : result.queryPlan.backgroundEn}
@@ -974,7 +1001,7 @@ export const LiteratureResearchPage: FC = () => {
               </div>
               {result.queryPlan?.primaryEn &&
               result.queryPlan.primaryEn !== result.topic ? (
-                <p className="mt-2.5 font-mono text-[11px] leading-relaxed text-stone-600 dark:text-white/65">
+                <p className="mt-2.5 font-mono text-xs leading-relaxed text-stone-600 dark:text-white/65">
                   <span className="text-stone-600 dark:text-white/65">
                     {t("research.literature.cnToEn")}
                   </span>{" "}
@@ -988,7 +1015,7 @@ export const LiteratureResearchPage: FC = () => {
 
           {view === "lineage" && (
             <div key="lineage" className="space-y-4">
-              <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-6 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <section className="research-panel rounded-[1.35rem] p-6">
                 <h2 className="font-serif text-lg text-stone-900 dark:text-white">
                   {t("research.literature.lineageTitle")}
                 </h2>
@@ -1006,7 +1033,7 @@ export const LiteratureResearchPage: FC = () => {
                     key={i}
                     className="rounded-2xl border border-sky-800/10 bg-gradient-to-br from-sky-700/[0.05] to-transparent p-4 dark:border-sky-400/15 dark:from-sky-400/[0.07]"
                   >
-                    <div className="mb-1 font-mono text-[10px] text-sky-700/60 dark:text-sky-300/50">
+                    <div className="mb-1 font-mono text-xs text-sky-700/60 dark:text-sky-300/50">
                       {t("research.literature.thread", { n: i + 1 })}
                     </div>
                     <h3 className="text-sm font-semibold text-sky-950 dark:text-sky-100">
@@ -1015,7 +1042,7 @@ export const LiteratureResearchPage: FC = () => {
                     <p className="mt-2 text-xs leading-relaxed text-stone-600 dark:text-white/60">
                       {citedText(thread.description, result.papers)}
                     </p>
-                    <p className="mt-3 font-mono text-[10px] text-stone-600 dark:text-white/65">
+                    <p className="mt-3 font-mono text-xs text-stone-600 dark:text-white/65">
                       {(thread.paperIds || []).join(" · ")}
                     </p>
                   </div>
@@ -1026,7 +1053,7 @@ export const LiteratureResearchPage: FC = () => {
 
           {view === "review" && (
             <div key="review" className="space-y-3">
-              <section className="rounded-[1.35rem] border border-stone-200/90 bg-white p-6 dark:border-white/[0.07] dark:bg-[#12151a]">
+              <section className="research-panel rounded-[1.35rem] p-6">
                 <h2 className="font-serif text-lg text-stone-900 dark:text-white">
                   {t("research.literature.abstractTitle")}
                 </h2>
@@ -1036,10 +1063,7 @@ export const LiteratureResearchPage: FC = () => {
               </section>
               <LiteratureAnswers result={result} zh={isZh} />
               {result.review.sections.map((section, i) => (
-                <section
-                  key={i}
-                  className="rounded-2xl border border-stone-200/70 bg-white/90 p-5 dark:border-white/[0.06] dark:bg-[#12151a]/80"
-                >
+                <section key={i} className="research-panel p-5">
                   <h3 className="text-sm font-semibold text-stone-800 dark:text-white/85">
                     {section.heading}
                   </h3>
@@ -1050,10 +1074,10 @@ export const LiteratureResearchPage: FC = () => {
               ))}
               <div className="grid gap-3 pane-md:grid-cols-2">
                 <div className="rounded-2xl border border-amber-600/15 bg-amber-500/[0.06] p-4">
-                  <h4 className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                     {t("research.literature.gaps")}
                   </h4>
-                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-stone-600 dark:text-white/55">
+                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-stone-600 dark:text-white/70">
                     {!result.review.gaps.length && (
                       <li>{isZh ? "未确认研究空白" : "No confirmed gaps"}</li>
                     )}
@@ -1063,10 +1087,10 @@ export const LiteratureResearchPage: FC = () => {
                   </ul>
                 </div>
                 <div className="rounded-2xl border border-sky-600/15 bg-sky-500/[0.06] p-4">
-                  <h4 className="text-[10px] font-semibold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-sky-800 dark:text-sky-300">
                     {t("research.literature.directions")}
                   </h4>
-                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-stone-600 dark:text-white/55">
+                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-stone-600 dark:text-white/70">
                     {!result.review.futureDirections.length && (
                       <li>
                         {isZh
@@ -1099,7 +1123,7 @@ export const LiteratureResearchPage: FC = () => {
           {view === "timeline" && (
             <div
               key="timeline"
-              className="rounded-[1.35rem] border border-stone-200/90 bg-white p-5 dark:border-white/[0.07] dark:bg-[#12151a]"
+              className="research-panel rounded-[1.35rem] p-5"
             >
               <div className="space-y-0">
                 {result.timeline.map((item, i) => (
@@ -1110,13 +1134,13 @@ export const LiteratureResearchPage: FC = () => {
                     {i < result.timeline.length - 1 ? (
                       <div className="absolute bottom-0 left-[7px] top-3.5 w-px bg-stone-200 dark:bg-white/10" />
                     ) : null}
-                    <div className="relative z-10 mt-1 size-3.5 shrink-0 rounded-full border-2 border-sky-700 bg-white dark:border-sky-400 dark:bg-[#12151a]" />
+                    <div className="research-panel relative z-10 mt-1 size-3.5 shrink-0 rounded-full border-2 border-sky-700 dark:border-sky-400" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 leading-none">
-                        <span className="text-[12px] font-semibold tabular-nums text-sky-800 dark:text-sky-300">
+                        <span className="text-xs font-semibold tabular-nums text-sky-800 dark:text-sky-300">
                           {item.year}
                         </span>
-                        <span className="font-mono text-[11px] text-stone-600 dark:text-white/65">
+                        <span className="font-mono text-xs text-stone-600 dark:text-white/65">
                           {item.paperId}
                         </span>
                       </div>

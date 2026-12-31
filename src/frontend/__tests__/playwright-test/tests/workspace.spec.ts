@@ -89,7 +89,8 @@ test("a cited draft survives a complete research cycle, reflow and reload", asyn
           .filter(motion => motion instanceof CSSTransition)
           .map(motion => motion.finished)
       )
-      const result = await axe.run(element, {
+      // Include the application bar, archive, assistant and dock in each scan.
+      const result = await axe.run(document, {
         runOnly: {
           type: "tag",
           values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]
@@ -294,6 +295,17 @@ test("a cited draft survives a complete research cycle, reflow and reload", asyn
       await open(id)
       await checkReflow(id)
       await checkAccessibility([id, theme, 1280].join(" "))
+      await button(l.ui.jump[id]).click()
+      await expect(page.locator("#research-output-" + id)).toBeFocused()
+      await checkAccessibility([id, theme, "results"].join(" "))
+      if (id === "idea") {
+        const scores = page.locator("#research-output-idea .dimension-scores")
+        await scores.scrollIntoViewIfNeeded()
+        await expect(scores.locator("dl dt")).toHaveCount(5)
+        await checkAccessibility([id, theme, "scores"].join(" "))
+      }
+      await button(l.ui.backToStart).click()
+      await expect(page.locator("#research-heading-" + id)).toBeFocused()
     }
     await page.setViewportSize({ width: 320, height: 860 })
     await page

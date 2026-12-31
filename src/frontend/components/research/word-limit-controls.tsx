@@ -46,7 +46,7 @@ export const WordLimitControls: FC<Props> = ({
 
   const counter = showCounter ? (
     <span
-      className={`text-[11px] tabular-nums ${
+      className={`text-xs tabular-nums ${
         over
           ? "font-semibold text-rose-700 dark:text-rose-300"
           : near
@@ -71,7 +71,7 @@ export const WordLimitControls: FC<Props> = ({
 
   return (
     <div className="inline-flex flex-wrap items-center gap-2">
-      <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-white/55">
+      <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-white/70">
         {t("research.writing.wordLimit")}
         <select
           value={selectValue}

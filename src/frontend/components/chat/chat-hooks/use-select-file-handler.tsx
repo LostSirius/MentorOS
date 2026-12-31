@@ -3,6 +3,7 @@ import { createDocXFile, createFile } from "@/db/files"
 import { LLM_LIST } from "@/lib/models/llm/llm-list"
 import mammoth from "mammoth"
 import { useContext } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 export const ACCEPTED_FILE_TYPES = [
@@ -77,6 +78,7 @@ function isDocxFile(file: File, simplifiedFileType: string): boolean {
 }
 
 export const useSelectFileHandler = () => {
+  const { t } = useTranslation()
   const {
     selectedWorkspace,
     loadedChatRoute,
@@ -101,18 +103,12 @@ export const useSelectFileHandler = () => {
     const startingRoute = loadedChatRoute.current
     if (!file) return
 
-    if (!profile) {
-      toast.error("Profile not ready. Please wait a moment and try again.")
+    if (!profile || !selectedWorkspace || !chatSettings) {
+      toast.error(t("research.ui.files.notReady"))
       return
     }
-    if (!selectedWorkspace) {
-      toast.error("Workspace not ready. Open a workspace before uploading.")
-      return
-    }
-    if (!chatSettings) {
-      toast.error(
-        "Chat settings not ready. Please wait a moment and try again."
-      )
+    if (!file.type.startsWith("image/") && !isAcceptedFile(file)) {
+      toast.error(t("research.ui.files.unsupported"))
       return
     }
 
@@ -122,9 +118,9 @@ export const useSelectFileHandler = () => {
     let simplifiedFileType = resolveFileType(file)
     const reader = new FileReader()
 
-    if (file.type.includes("image")) {
+    if (file.type.startsWith("image/")) {
       reader.readAsDataURL(file)
-    } else if (isAcceptedFile(file)) {
+    } else {
       if (simplifiedFileType.includes("vnd.adobe.pdf")) {
         simplifiedFileType = "pdf"
       } else if (isDocxFile(file, simplifiedFileType)) {
@@ -183,7 +179,9 @@ export const useSelectFileHandler = () => {
           )
         } catch (error: any) {
           toast.error(
-            "Failed to upload. " + (error?.message || String(error)),
+            t("research.ui.files.uploadError", {
+              reason: error?.message || String(error)
+            }),
             {
               duration: 10000
             }
@@ -237,7 +235,9 @@ export const useSelectFileHandler = () => {
           )
         } catch (error: any) {
           toast.error(
-            "Failed to upload. " + (error?.message || String(error)),
+            t("research.ui.files.uploadError", {
+              reason: error?.message || String(error)
+            }),
             {
               duration: 10000
             }
@@ -247,16 +247,9 @@ export const useSelectFileHandler = () => {
       }
 
       reader.onerror = () => {
-        toast.error("Failed to read file from disk.")
+        toast.error(t("research.ui.files.readError"))
         setNewMessageFiles(prev => prev.filter(f => f.id !== loadingId))
       }
-      return
-    } else {
-      setShowFilesDisplay(false)
-      setUseRetrieval(false)
-      toast.error(
-        `Unsupported file type: ${file.type || file.name.split(".").pop()}. Accepted: CSV, DOCX, JSON, Markdown, PDF, TXT, and images.`
-      )
       return
     }
 
@@ -272,7 +265,7 @@ export const useSelectFileHandler = () => {
         setNewMessageImages(prev => [
           ...prev,
           {
-            messageId: "temp",
+            messageId: `pending-${crypto.randomUUID()}`,
             path: "",
             base64: imageUrl,
             url: imageUrl,
@@ -280,14 +273,19 @@ export const useSelectFileHandler = () => {
           }
         ])
       } catch (error: any) {
-        toast.error("Failed to upload. " + (error?.message || String(error)), {
-          duration: 10000
-        })
+        toast.error(
+          t("research.ui.files.uploadError", {
+            reason: error?.message || String(error)
+          }),
+          {
+            duration: 10000
+          }
+        )
       }
     }
 
     reader.onerror = () => {
-      toast.error("Failed to read image from disk.")
+      toast.error(t("research.ui.files.readError"))
     }
   }
 

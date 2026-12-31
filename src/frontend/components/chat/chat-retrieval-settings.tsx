@@ -1,11 +1,14 @@
 import { ChatbotUIContext } from "@/context/context"
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react"
 import { FC, useContext, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Button } from "../ui/button"
 import {
   Dialog,
   DialogContent,
   DialogFooter,
+  DialogDescription,
+  DialogTitle,
   DialogTrigger
 } from "../ui/dialog"
 import { Label } from "../ui/label"
@@ -14,6 +17,8 @@ import { Slider } from "../ui/slider"
 interface ChatRetrievalSettingsProps {}
 
 export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
+  const { t } = useTranslation()
+  const label = t("research.ui.files.setting")
   const { sourceCount, setSourceCount } = useContext(ChatbotUIContext)
 
   const [isOpen, setIsOpen] = useState(false)
@@ -21,23 +26,26 @@ export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <button type="button" className="inline-flex">
-          <IconAdjustmentsHorizontal
-            className="cursor-pointer pt-[4px] hover:opacity-50"
-            size={24}
-          />
+        <button
+          type="button"
+          className="workspace-icon"
+          title={label}
+          aria-label={label}
+        >
+          <IconAdjustmentsHorizontal size={18} aria-hidden="true" />
         </button>
       </DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="workspace-settings max-w-[min(92vw,420px)] rounded-2xl">
+        <DialogTitle>{label}</DialogTitle>
+        <DialogDescription>{t("research.ui.files.hint")}</DialogDescription>
         <div className="space-y-3">
-          <Label className="flex items-center space-x-1">
-            <div>Source Count:</div>
-
-            <div>{sourceCount}</div>
+          <Label className="flex items-center justify-between">
+            <span>{t("research.ui.files.sourceCount")}</span>
+            <span>{sourceCount}</span>
           </Label>
-
           <Slider
+            aria-label={t("research.ui.files.sourceCount")}
             value={[sourceCount]}
             onValueChange={values => {
               setSourceCount(values[0])
@@ -49,8 +57,13 @@ export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
         </div>
 
         <DialogFooter>
-          <Button size="sm" onClick={() => setIsOpen(false)}>
-            Save & Close
+          <Button
+            type="button"
+            className="workspace-save"
+            size="sm"
+            onClick={() => setIsOpen(false)}
+          >
+            {t("research.ui.files.done")}
           </Button>
         </DialogFooter>
       </DialogContent>

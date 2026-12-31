@@ -65,7 +65,7 @@ export function CitationPanel({ bundle, onBind }: Props) {
     reviewable.length +
     missing.filter(id => !reviewable.some(s => s.id === id)).length
   return (
-    <details className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 text-sm dark:border-white/10 dark:bg-[#12151a]">
+    <details className="research-panel min-w-0 p-4 text-sm">
       <summary className="cursor-pointer font-semibold text-stone-800 dark:text-white/90">
         {zh ? "正文引用" : "Citations"} · {linked.length}/{total}
         {count > 0 || malformed ? (

@@ -26,6 +26,7 @@ const CHAR_OVERRIDE_KEY = "mentoros-pet-character"
 const HIDDEN_KEY = "mentoros-pet-hidden"
 const PET_SIZE = 128
 const PEEK_SIZE = 40
+const DOCK_SIZE = 48
 /** Hide mini chrome shortly after pointer leaves. */
 const HOVER_LEAVE_MS = 280
 
@@ -74,9 +75,11 @@ export function DesktopPetLayer() {
   } = usePetDriver()
 
   const [pos, setPos] = useState<Pos>(() => defaultPos())
+  const [docked, setDocked] = useState(true)
   const [mounted, setMounted] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [dossierOpen, setDossierOpen] = useState(false)
+  const petButton = useRef<HTMLButtonElement>(null)
   const [hovered, setHovered] = useState(false)
   const [manualCharacter, setManualCharacter] = useState<PetCharacterId | null>(
     null
@@ -101,9 +104,20 @@ export function DesktopPetLayer() {
       migrateLocalStorageKey("scholar-pet-character", CHAR_OVERRIDE_KEY)
       migrateLocalStorageKey("scholar-pet-hidden", HIDDEN_KEY)
       const raw = localStorage.getItem(POS_KEY)
-      if (raw) setPos(clampPos(...(JSON.parse(raw) as [number, number])))
-      else setPos(defaultPos())
-      const ch = localStorage.getItem(CHAR_OVERRIDE_KEY) as PetCharacterId | null
+      if (raw) {
+        const saved = JSON.parse(raw)
+        if (
+          Array.isArray(saved) &&
+          saved.length === 2 &&
+          saved.every(Number.isFinite)
+        ) {
+          setPos(clampPos(saved[0], saved[1]))
+          setDocked(false)
+        }
+      }
+      const ch = localStorage.getItem(
+        CHAR_OVERRIDE_KEY
+      ) as PetCharacterId | null
       if (ch && READY_PET_CHARACTER_IDS.includes(ch)) setManualCharacter(ch)
       setHidden(localStorage.getItem(HIDDEN_KEY) === "1")
     } catch {
@@ -122,7 +136,12 @@ export function DesktopPetLayer() {
   const providerHint = useMemo(() => {
     const modelId = chatSettings?.model
     if (!modelId) return null
-    const hit = workspaceModel(modelId, [models, availableHostedModels, availableLocalModels, availableOpenRouterModels])
+    const hit = workspaceModel(modelId, [
+      models,
+      availableHostedModels,
+      availableLocalModels,
+      availableOpenRouterModels
+    ])
     // Include model id so gateway skins (e.g. groq + qwen/...) resolve correctly.
     return [hit?.provider, modelId].filter(Boolean).join(" ") || String(modelId)
   }, [
@@ -150,7 +169,7 @@ export function DesktopPetLayer() {
     resolvePetAssetUrl(character, "idle")
 
   /** Glow + mini stats only while pointer is over the pet. */
-  const showChrome = hovered
+  const showChrome = hovered && !dossierOpen
 
   const clearHoverLeave = () => {
     if (hoverLeaveTimer.current) {
@@ -207,14 +226,20 @@ export function DesktopPetLayer() {
     localStorage.setItem(HIDDEN_KEY, value ? "1" : "0")
   }
 
+  const returnToDock = () => {
+    setDocked(true)
+    setHovered(false)
+    localStorage.removeItem(POS_KEY)
+  }
+
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragRef.current = {
       active: true,
       moved: false,
-      ox: e.clientX - pos.x,
-      oy: e.clientY - pos.y,
+      ox: docked ? PET_SIZE / 2 : e.clientX - pos.x,
+      oy: docked ? PET_SIZE / 2 : e.clientY - pos.y,
       startX: e.clientX,
       startY: e.clientY
     }
@@ -226,8 +251,12 @@ export function DesktopPetLayer() {
     const dx = e.clientX - d.startX
     const dy = e.clientY - d.startY
     if (Math.hypot(dx, dy) > 4) {
-      d.moved = true
-      if (!isSystemBusy) playAction("working")
+      if (!d.moved) {
+        d.moved = true
+        setDocked(false)
+        setHovered(false)
+        if (!isSystemBusy) playAction("working")
+      }
       setPos(clampPos(e.clientX - d.ox, e.clientY - d.oy))
     }
   }
@@ -243,11 +272,16 @@ export function DesktopPetLayer() {
     if (!d) return
 
     if (d.moved) {
-      setPos(p => {
-        const next = clampPos(p.x, p.y)
+      const dock = document
+        .getElementById("mentor-pet-dock")
+        ?.getBoundingClientRect()
+      if (dock && e.clientX >= dock.left - 8 && e.clientY <= dock.bottom + 8) {
+        returnToDock()
+      } else {
+        const next = clampPos(e.clientX - d.ox, e.clientY - d.oy)
+        setPos(next)
         localStorage.setItem(POS_KEY, JSON.stringify([next.x, next.y]))
-        return next
-      })
+      }
       if (!isSystemBusy) playAction("idle")
       return
     }
@@ -281,13 +315,13 @@ export function DesktopPetLayer() {
 
   if (hidden) {
     return (
-      <div className="pointer-events-none fixed inset-0 z-[9999]">
+      <div className="pointer-events-none fixed inset-0 z-40">
         <button
           type="button"
           className="pointer-events-auto absolute flex items-center justify-center rounded-full border text-[12px] font-semibold shadow-lg backdrop-blur"
           style={{
-            right: 16,
-            bottom: 16,
+            right: 24,
+            top: 10,
             width: PEEK_SIZE,
             height: PEEK_SIZE,
             background: theme.panelBg,
@@ -296,6 +330,7 @@ export function DesktopPetLayer() {
             boxShadow: `0 8px 20px ${theme.accentGlow}`
           }}
           title={t("pet.showPet")}
+          aria-label={t("pet.showPet")}
           onClick={() => setHiddenPersist(false)}
         >
           {petName.slice(0, 1)}
@@ -306,27 +341,32 @@ export function DesktopPetLayer() {
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-0 z-[9999]">
+      <div className="pointer-events-none fixed inset-0 z-40">
         <div
-          className={cn(
-            "pointer-events-auto absolute touch-none",
-            "cursor-grab active:cursor-grabbing"
-          )}
-          style={{ left: pos.x, top: pos.y, width: PET_SIZE }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
+          className="pointer-events-auto absolute"
+          style={
+            docked
+              ? { right: 18, top: 4, width: 52 }
+              : { left: pos.x, top: pos.y, width: PET_SIZE }
+          }
           onPointerEnter={onPetEnter}
           onPointerLeave={onPetLeave}
-          onContextMenu={e => {
-            e.preventDefault()
-            cycleCharacter()
+          onKeyDown={e => {
+            if (e.key === "Home") {
+              e.preventDefault()
+              returnToDock()
+            }
+            if (e.key === "Escape") setHovered(false)
           }}
-          title={`${petName} · ${tagline}`}
         >
           {bubble && (
             <div
-              className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] shadow"
+              className={cn(
+                "pointer-events-none absolute max-w-52 truncate rounded-full border px-2.5 py-1 text-xs shadow",
+                docked
+                  ? "right-0 top-full"
+                  : "bottom-full left-1/2 -translate-x-1/2"
+              )}
               style={{
                 background: theme.panelBg,
                 borderColor: theme.panelBorder,
@@ -336,36 +376,70 @@ export function DesktopPetLayer() {
               {bubble}
             </div>
           )}
-          <div
-            className="rounded-2xl p-0.5 transition-shadow duration-300"
+          <button
+            ref={petButton}
+            type="button"
+            className="block touch-none rounded-2xl p-0.5 transition-shadow active:cursor-grabbing"
             style={{
-              boxShadow: showChrome
-                ? profile.mood < 45
-                  ? `0 0 0 1px ${theme.panelBorder}`
-                  : `0 0 24px ${theme.accentGlow}`
-                : "none"
+              cursor: "grab",
+              boxShadow: showChrome ? `0 0 0 1px ${theme.panelBorder}` : "none"
             }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => {
+              dragRef.current = null
+              if (!isSystemBusy) playAction("idle")
+            }}
+            onContextMenu={e => {
+              e.preventDefault()
+              cycleCharacter()
+            }}
+            onClick={e => {
+              if (e.detail === 0) setDossierOpen(true)
+            }}
+            aria-label={`${t("pet.openDossier")} · ${petName}`}
+            aria-haspopup="dialog"
+            aria-expanded={dossierOpen}
+            title={`${petName} · ${tagline} · ${t("research.ui.petTip")}`}
+            aria-keyshortcuts="Home"
           >
             <PetSprite
               src={assetUrl}
-              size={PET_SIZE}
+              size={docked ? DOCK_SIZE : PET_SIZE - 4}
               eyeTracking={action === "idle"}
             />
-          </div>
+          </button>
           {showChrome && (
-            <PetStatsBar
-              character={character}
-              profile={profile}
-              onOpen={() => setDossierOpen(true)}
-              className="duration-200 animate-in fade-in-0 zoom-in-95"
-            />
-          )}
-          {showChrome && isSystemBusy && (
             <div
-              className="mt-0.5 text-center text-[9px]"
-              style={{ color: theme.muted }}
+              className={cn(
+                "absolute",
+                docked ? "right-0 top-full w-44" : "left-0 w-full",
+                !docked &&
+                  pos.y + PET_SIZE + 150 > window.innerHeight &&
+                  "bottom-full pb-1"
+              )}
             >
-              {t("pet.busy")}
+              <PetStatsBar
+                character={character}
+                profile={profile}
+                onOpen={() => setDossierOpen(true)}
+                className="duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+              />
+              {!docked && (
+                <button
+                  type="button"
+                  className="mt-1 min-h-8 w-full rounded-lg border bg-background px-1 text-xs text-foreground shadow"
+                  onClick={returnToDock}
+                >
+                  {t("research.ui.pinPet")}
+                </button>
+              )}
+              {isSystemBusy && (
+                <div className="mt-1 rounded-lg bg-background p-1 text-center text-xs text-foreground">
+                  {t("pet.busy")}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -376,7 +450,11 @@ export function DesktopPetLayer() {
         profile={profile}
         open={dossierOpen}
         skinLocked={skinLocked}
-        onClose={() => setDossierOpen(false)}
+        onClose={() => {
+          setHovered(false)
+          setDossierOpen(false)
+        }}
+        returnFocus={() => petButton.current?.focus()}
         onSelectCharacter={selectCharacter}
         onFollowModel={followModel}
       />

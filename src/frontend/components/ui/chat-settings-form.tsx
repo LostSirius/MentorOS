@@ -4,7 +4,8 @@ import { ChatbotUIContext } from "@/context/context"
 import { getChatSettingLimits } from "@/lib/chat-setting-limits"
 import { ChatSettings } from "@/types"
 import { IconInfoCircle } from "@tabler/icons-react"
-import { FC, useContext } from "react"
+import { FC, useContext, useId } from "react"
+import { useTranslation } from "react-i18next"
 import { ModelSelect } from "../models/model-select"
 import { AdvancedSettings } from "./advanced-settings"
 import { Checkbox } from "./checkbox"
@@ -33,14 +34,15 @@ export const ChatSettingsForm: FC<ChatSettingsFormProps> = ({
   useAdvancedDropdown = true,
   showTooltip = true
 }) => {
-  const { profile, models } = useContext(ChatbotUIContext)
+  const { t } = useTranslation()
+  const { profile } = useContext(ChatbotUIContext)
 
   if (!profile) return null
 
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <Label>Model</Label>
+        <Label>{t("research.ui.parameters.model")}</Label>
 
         <ModelSelect
           selectedModelId={chatSettings.model}
@@ -51,11 +53,12 @@ export const ChatSettingsForm: FC<ChatSettingsFormProps> = ({
       </div>
 
       <div className="space-y-1">
-        <Label>Prompt</Label>
+        <Label>{t("research.ui.parameters.prompt")}</Label>
 
         <TextareaAutosize
           className="border-2 border-input bg-background"
-          placeholder="You are a helpful AI assistant."
+          aria-label={t("research.ui.parameters.prompt")}
+          placeholder={t("research.ui.promptExample")}
           onValueChange={prompt => {
             onChangeChatSettings({ ...chatSettings, prompt })
           }}
@@ -97,6 +100,8 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
   onChangeChatSettings,
   showTooltip
 }) => {
+  const { t } = useTranslation()
+  const field = useId()
   const { profile, selectedWorkspace, availableOpenRouterModels, models } =
     useContext(ChatbotUIContext)
 
@@ -114,12 +119,13 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
     <div className="mt-5">
       <div className="space-y-3">
         <Label className="flex items-center space-x-1">
-          <div>Temperature:</div>
+          <span>{t("research.ui.parameters.temperature")}</span>
 
           <div>{chatSettings.temperature}</div>
         </Label>
 
         <Slider
+          aria-label={t("research.ui.parameters.temperature")}
           value={[chatSettings.temperature]}
           onValueChange={temperature => {
             onChangeChatSettings({
@@ -135,12 +141,13 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
 
       <div className="mt-6 space-y-3">
         <Label className="flex items-center space-x-1">
-          <div>Context Length:</div>
+          <span>{t("research.ui.parameters.context")}</span>
 
           <div>{chatSettings.contextLength}</div>
         </Label>
 
         <Slider
+          aria-label={t("research.ui.parameters.context")}
           value={[chatSettings.contextLength]}
           onValueChange={contextLength => {
             onChangeChatSettings({
@@ -159,8 +166,9 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
         />
       </div>
 
-      <div className="mt-7 flex items-center space-x-2">
+      <div className="mt-5 flex items-center space-x-2">
         <Checkbox
+          id={field + "-Profile"}
           checked={chatSettings.includeProfileContext}
           onCheckedChange={(value: boolean) =>
             onChangeChatSettings({
@@ -170,25 +178,34 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
           }
         />
 
-        <Label>Chats Include Profile Context</Label>
+        <Label htmlFor={field + "-Profile"}>
+          {t("research.ui.includeProfile")}
+        </Label>
 
         {showTooltip && (
           <WithTooltip
             delayDuration={0}
             display={
-              <div className="w-[400px] p-3">
-                {profile?.profile_context || "No profile context."}
+              <div className="max-h-60 w-[min(360px,75vw)] overflow-auto break-words p-3">
+                {profile?.profile_context || t("research.ui.noProfile")}
               </div>
             }
             trigger={
-              <IconInfoCircle className="cursor-hover:opacity-50" size={16} />
+              <button
+                type="button"
+                className="workspace-icon"
+                aria-label={t("research.ui.parameters.profile")}
+              >
+                <IconInfoCircle size={18} aria-hidden="true" />
+              </button>
             }
           />
         )}
       </div>
 
-      <div className="mt-4 flex items-center space-x-2">
+      <div className="mt-1 flex items-center space-x-2">
         <Checkbox
+          id={field + "-Instructions"}
           checked={chatSettings.includeWorkspaceInstructions}
           onCheckedChange={(value: boolean) =>
             onChangeChatSettings({
@@ -198,26 +215,36 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
           }
         />
 
-        <Label>Chats Include Workspace Instructions</Label>
+        <Label htmlFor={field + "-Instructions"}>
+          {t("research.ui.includeInstructions")}
+        </Label>
 
         {showTooltip && (
           <WithTooltip
             delayDuration={0}
             display={
-              <div className="w-[400px] p-3">
+              <div className="max-h-60 w-[min(360px,75vw)] overflow-auto break-words p-3">
                 {selectedWorkspace?.instructions ||
-                  "No workspace instructions."}
+                  t("research.ui.noInstructions")}
               </div>
             }
             trigger={
-              <IconInfoCircle className="cursor-hover:opacity-50" size={16} />
+              <button
+                type="button"
+                className="workspace-icon"
+                aria-label={t("research.ui.parameters.instructions")}
+              >
+                <IconInfoCircle size={18} aria-hidden="true" />
+              </button>
             }
           />
         )}
       </div>
 
       <div className="mt-5">
-        <Label>Embeddings Provider</Label>
+        <Label htmlFor={field + "-embeddings"}>
+          {t("research.ui.parameters.embeddings")}
+        </Label>
 
         <Select
           value={chatSettings.embeddingsProvider}
@@ -228,7 +255,7 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
             })
           }}
         >
-          <SelectTrigger>
+          <SelectTrigger id={field + "-embeddings"}>
             <SelectValue defaultValue="openai" />
           </SelectTrigger>
 
@@ -238,7 +265,7 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
             </SelectItem>
 
             {window.location.hostname === "localhost" && (
-              <SelectItem value="local">Local</SelectItem>
+              <SelectItem value="local">{t("research.ui.local")}</SelectItem>
             )}
           </SelectContent>
         </Select>

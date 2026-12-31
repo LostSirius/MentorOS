@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { Input } from "./input"
 
 interface ImagePickerProps {
+  id?: string
   src: string
   image: File | null
   onSrcChange: (src: string) => void
@@ -13,6 +14,7 @@ interface ImagePickerProps {
 }
 
 const ImagePicker: FC<ImagePickerProps> = ({
+  id,
   src,
   onSrcChange,
   onImageChange,
@@ -103,6 +105,7 @@ const ImagePicker: FC<ImagePickerProps> = ({
       <Input
         className="mt-1 cursor-pointer hover:opacity-50"
         type="file"
+        id={id}
         accept="image/png, image/jpeg, image/jpg"
         onChange={handleImageSelect}
       />

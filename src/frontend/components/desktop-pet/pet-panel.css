@@ -1,0 +1,188 @@
+.pet-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgb(9 19 33 / 32%);
+}
+.pet-panel {
+  position: fixed;
+  z-index: 10000;
+  top: min(68px, 8dvh);
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  width: min(394px, 100vw - 36px);
+  max-height: min(820px, 90dvh - 10px);
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--hairline);
+  box-shadow: 0 12px 42px #0e223832;
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.55 var(--work-font);
+}
+.pet-panel :is(button, input, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.pet-heading {
+  flex: none;
+  border-bottom: 1px solid var(--hairline);
+  padding: 20px 18px 18px 22px;
+}
+.pet-scroll {
+  padding: 19px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 18px;
+}
+.pet-scroll :is(label, h3) {
+  display: block;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.pet-scroll input {
+  padding: 8px 11px;
+  flex: 1;
+  min-width: 0;
+  background: var(--field);
+  border: 1px solid var(--control-line);
+  border-radius: 9px;
+  color: var(--ink);
+}
+.pet-scroll input::placeholder {
+  color: var(--quiet);
+}
+.pet-name > div {
+  margin-top: 7px;
+}
+.pet-panel p,
+.pet-meters dt {
+  color: var(--secondary-ink);
+  font-size: 13px;
+}
+.pet-panel p {
+  margin-top: 4px;
+}
+.pet-save,
+.pet-follow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-weight: 600;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.pet-follow {
+  color: var(--brand);
+  background: var(--tint);
+}
+.pet-save:disabled {
+  color: var(--quiet);
+  background: var(--inset);
+}
+.pet-follow {
+  width: 100%;
+  margin-top: 9px;
+}
+.pet-save:hover:enabled,
+.pet-follow:hover {
+  background: var(--brand-hover);
+  color: var(--on-brand);
+}
+.pet-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pet-tags > span,
+.pet-mode {
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--tint);
+}
+.pet-heading .pet-tags > span {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+.pet-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+  font-variant-numeric: tabular-nums;
+}
+.pet-meters > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+}
+.pet-meters dd {
+  font-weight: 600;
+}
+.pet-gauge {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--hairline);
+}
+.pet-gauge > span {
+  display: block;
+  height: 100%;
+}
+.pet-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 10px;
+  gap: 8px;
+}
+.pet-choices button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 6px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--field);
+  color: var(--secondary-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pet-choices button:hover,
+.pet-choices button[aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--tint);
+  border-color: var(--brand);
+}
+.pet-choices button > svg {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+}
+.pet-scroll details {
+  border-top: 1px solid var(--hairline);
+  padding-top: 8px;
+}
+.pet-scroll summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.pet-scroll details[open] summary svg {
+  transform: rotate(180deg);
+}

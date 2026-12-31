@@ -9,14 +9,7 @@ import {
 } from "@/lib/review-types"
 import { FC, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import {
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
-  ResponsiveContainer
-} from "recharts"
+import { DimensionScores } from "./dimension-scores"
 
 type Props = {
   report: ReviewReport
@@ -74,11 +67,11 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
   const readiness = computeReadiness(report.checklist, report.gates)
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-stone-200/90 bg-[#f7f5f1] dark:border-white/[0.07] dark:bg-[#0f1216]">
+    <div className="research-panel overflow-hidden">
       {/* Hero strip */}
       <div className="grid gap-0 border-b border-stone-200/80 pane-sm:grid-cols-3 dark:border-white/[0.06]">
         <div className="flex flex-col items-center justify-center gap-2 border-b border-stone-200/80 p-5 pane-sm:border-b-0 pane-sm:border-r dark:border-white/[0.06]">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-600 dark:text-white/65">
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-600 dark:text-white/65">
             {t("research.review.overall")}
           </div>
           <div
@@ -92,12 +85,12 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
             ) : null}
           </div>
           <div
-            className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white ${
+            className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${
               readiness === "red"
-                ? "bg-rose-600"
+                ? "bg-rose-700 text-white"
                 : readiness === "yellow"
                   ? "bg-amber-500 text-stone-950"
-                  : "bg-emerald-600"
+                  : "bg-emerald-700 text-white"
             }`}
           >
             {t(`research.review.readiness.${readiness}`)}
@@ -105,7 +98,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
         </div>
 
         <div className="border-b border-stone-200/80 p-4 pane-sm:border-b-0 pane-sm:border-r dark:border-white/[0.06]">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
             {t("research.review.decision")}
           </div>
           <div className="mb-3 text-sm font-semibold text-stone-800 dark:text-white/85">
@@ -130,13 +123,13 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
               ))}
             </div>
           ) : null}
-          <p className="mt-2 text-[11px] leading-relaxed text-stone-600 dark:text-white/65">
+          <p className="mt-2 text-xs leading-relaxed text-stone-600 dark:text-white/65">
             {t("research.review.canvasDecisionHint")}
           </p>
         </div>
 
         <div className="p-4">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
             {t("research.review.severityMix")}
           </div>
           <div className="space-y-2">
@@ -144,8 +137,8 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
               const n = counts[sev]
               const pct = Math.round((n / totalIssues) * 100)
               return (
-                <div key={sev} className="flex items-center gap-2 text-[11px]">
-                  <span className="w-16 shrink-0 font-medium text-stone-600 dark:text-white/55">
+                <div key={sev} className="flex items-center gap-2 text-xs">
+                  <span className="w-16 shrink-0 font-medium text-stone-600 dark:text-white/70">
                     {sev}
                   </span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200/70 dark:bg-white/10">
@@ -170,63 +163,14 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
       {/* Radar + ranked weaknesses */}
       <div className="grid gap-0 border-b border-stone-200/80 pane-sm:grid-cols-[1.1fr_1fr] dark:border-white/[0.06]">
         <div className="border-b border-stone-200/80 p-4 pane-sm:border-b-0 pane-sm:border-r dark:border-white/[0.06]">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
             {t("research.review.dimensionRadar")}
           </div>
-          {radarData.every(row => row.score != null) ? (
-            <div className="h-[240px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadarChart
-                  data={radarData}
-                  cx="50%"
-                  cy="50%"
-                  outerRadius="70%"
-                >
-                  <PolarGrid
-                    stroke="currentColor"
-                    className="text-stone-300 dark:text-white/15"
-                  />
-                  <PolarAngleAxis
-                    dataKey="label"
-                    tick={{ fill: "currentColor", fontSize: 10 }}
-                    className="text-stone-600 dark:text-white/65"
-                  />
-                  <PolarRadiusAxis
-                    angle={90}
-                    domain={[0, 10]}
-                    tickCount={6}
-                    tick={{ fill: "currentColor", fontSize: 9 }}
-                    className="text-stone-600 dark:text-white/65"
-                  />
-                  <Radar
-                    name="score"
-                    dataKey="score"
-                    stroke="#9f1239"
-                    fill="#9f1239"
-                    fillOpacity={0.28}
-                    strokeWidth={2}
-                  />
-                </RadarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <dl className="space-y-2 text-xs text-stone-700 dark:text-white/70">
-              {radarData.map(row => (
-                <div key={row.dim} className="flex justify-between gap-3">
-                  <dt>{row.label}</dt>
-                  <dd className="tabular-nums">
-                    {row.score == null
-                      ? t("research.review.unscored")
-                      : `${row.score}/10`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          <DimensionScores rows={radarData} max={10} />
         </div>
 
         <div className="p-4">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
             {t("research.review.rankedTitle")}
           </div>
           {report.rankedWeaknesses?.length ? (
@@ -234,9 +178,9 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
               {report.rankedWeaknesses.slice(0, 6).map((w, i) => (
                 <li
                   key={i}
-                  className="flex gap-2.5 rounded-xl border border-stone-200/70 bg-white/70 px-3 py-2 text-[12px] leading-snug text-stone-700 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-white/70"
+                  className="flex gap-2.5 rounded-xl border border-stone-200/70 bg-white/70 px-3 py-2 text-xs leading-snug text-stone-700 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-white/70"
                 >
-                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-rose-800/10 text-[10px] font-bold text-rose-800 dark:bg-rose-400/15 dark:text-rose-200">
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-rose-800/10 text-xs font-bold text-rose-800 dark:bg-rose-400/15 dark:text-rose-200">
                     {i + 1}
                   </span>
                   <span>{w}</span>
@@ -244,7 +188,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
               ))}
             </ol>
           ) : (
-            <p className="text-[12px] text-stone-600 dark:text-white/65">
+            <p className="text-xs text-stone-600 dark:text-white/65">
               {t("research.review.rankedEmpty")}
             </p>
           )}
@@ -265,7 +209,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
             accent="emerald"
           />
           <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-3 pane-sm:col-span-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
-            <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
               {t("research.review.outline.reject")}
             </div>
             {(fo.rejectReasons || []).length ? (
@@ -275,10 +219,10 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
                     key={i}
                     className="rounded-xl border border-rose-500/15 bg-rose-500/[0.04] px-3 py-2"
                   >
-                    <div className="text-[12px] font-semibold text-rose-900 dark:text-rose-200">
+                    <div className="text-xs font-semibold text-rose-900 dark:text-rose-200">
                       {i + 1}. {r.title}
                     </div>
-                    <ul className="mt-1 space-y-0.5 text-[11px] text-stone-600 dark:text-white/60">
+                    <ul className="mt-1 space-y-0.5 text-xs text-stone-600 dark:text-white/60">
                       {(r.details || []).slice(0, 4).map((d, j) => (
                         <li key={j}>· {d}</li>
                       ))}
@@ -287,7 +231,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
                 ))}
               </div>
             ) : (
-              <p className="text-[12px] text-stone-600 dark:text-white/65">
+              <p className="text-xs text-stone-600 dark:text-white/65">
                 {t("research.review.outline.rejectEmpty")}
               </p>
             )}
@@ -301,7 +245,7 @@ export const ReviewScoreCanvas: FC<Props> = ({ report }) => {
         </div>
       ) : null}
 
-      <div className="border-t border-stone-200/80 px-4 py-2 text-[10px] text-stone-600 dark:border-white/[0.06] dark:text-white/65">
+      <div className="border-t border-stone-200/80 px-4 py-2 text-xs text-stone-600 dark:border-white/[0.06] dark:text-white/65">
         <a
           href="https://doi.org/10.48550/arXiv.2310.01783"
           target="_blank"
@@ -337,14 +281,14 @@ function OutlineCard({
     <div
       className={`rounded-2xl border border-stone-200/80 bg-white/80 p-3 dark:border-white/[0.06] dark:bg-white/[0.03] ${className}`}
     >
-      <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
+      <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-stone-600 dark:text-white/65">
         {title}
       </div>
       <ul className="space-y-1.5">
         {items.slice(0, 6).map((item, i) => (
           <li
             key={i}
-            className={`rounded-lg border px-2.5 py-1.5 text-[12px] leading-snug text-stone-700 dark:text-white/70 ${border}`}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs leading-snug text-stone-700 dark:text-white/70 ${border}`}
           >
             {item}
           </li>
