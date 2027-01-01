@@ -8,30 +8,20 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from model_gateway import ChatCompletionRequest, ChatMessage, forward_to_llm
 from research_catalog import DEFAULT_SYSTEM_PROMPT, SKILL_METADATA, detect_skill
-
-# Load environment variables from frontend .env.local when running locally,
-# so the backend can share API keys configured for the Next.js app.
-_env_local = Path(__file__).resolve().parent.parent / "frontend" / ".env.local"
-if _env_local.exists():
-    load_dotenv(_env_local, override=False)
-
-# Also load a local .env file if present (useful for cloud deployments).
-_env_backend = Path(__file__).resolve().parent / ".env"
-if _env_backend.exists():
-    load_dotenv(_env_backend, override=False)
+from runtime_config import configure_environment
 
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
+configure_environment(BASE_DIR)
 # Support cloud deployments where the backend is deployed without the
 # parent plugins directory.  An explicit SKILLS_DIR env var takes
 # precedence, otherwise fall back to the repo structure first, then to a
@@ -220,11 +210,11 @@ async def chat_completion(
     # 1. X-API-Key header
     # 2. Request body api_key
     # 3. Environment variables (ANTHROPIC_API_KEY or OPENAI_API_KEY)
-    api_key = (
-        x_api_key
-        or request.api_key
-        or os.getenv("ANTHROPIC_API_KEY")
-        or os.getenv("OPENAI_API_KEY")
+    api_key = next(
+        (value.strip() for value in (
+            x_api_key, request.api_key, os.getenv("ANTHROPIC_API_KEY"), os.getenv("OPENAI_API_KEY")
+        ) if value and value.strip()),
+        None,
     )
 
     if not api_key:
@@ -244,4 +234,4 @@ if __name__ == "__main__":
     import uvicorn
 
     port = int(os.getenv("PORT") or DEFAULT_PORT)
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=port, reload=True)

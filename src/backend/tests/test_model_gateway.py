@@ -3,6 +3,7 @@
 import json
 import os
 import unittest
+from contextlib import closing
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 import model_gateway as gateway
 from research_catalog import detect_skill
 
-with patch("dotenv.load_dotenv"):
+with patch("runtime_config.configure_environment"):
     import main
 
 
@@ -23,6 +24,17 @@ MESSAGES = [
 
 
 class RouteTests(unittest.TestCase):
+    def test_gateway_preserves_context_exhaustion_as_truncation(self):
+        for reason in ("max_tokens", "model_context_window_exceeded"):
+            with self.subTest(reason=reason):
+                completion = gateway.anthropic_completion({
+                    "content": [{"type": "text", "text": "partial"}],
+                    "stop_reason": reason,
+                }, "fixture")
+                self.assertEqual(completion["choices"][0]["finish_reason"], "length")
+        self.assertEqual(gateway.finish_reason("end_turn"), "stop")
+        self.assertEqual(gateway.finish_reason("tool_use"), "tool_calls")
+
     def test_model_options_match_supported_api_parameters(self):
         request = gateway.ChatCompletionRequest(messages=MESSAGES, temperature=0, max_tokens=256)
         for model in ("gpt-5-mini", "o3", "o4-mini"):
@@ -63,7 +75,7 @@ class RouteTests(unittest.TestCase):
         request = {"messages": MESSAGES, "stream": False, "temperature": 0}
         headers = {"X-MentorOS-Procedure": "supplied", "X-API-Key": "fixture"}
         forward = AsyncMock(return_value={"choices": []})
-        with patch.object(main, "forward_to_llm", forward), TestClient(main.app) as client:
+        with patch.object(main, "forward_to_llm", forward), closing(TestClient(main.app)) as client:
             result = client.post("/v1/chat/completions", json=request, headers=headers)
             self.assertEqual(result.status_code, 200)
             self.assertEqual(forward.await_args.args[1], MESSAGES)
@@ -77,7 +89,7 @@ class RouteTests(unittest.TestCase):
 
     def test_missing_api_key_is_not_a_successful_review(self):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": ""}), \
-                TestClient(main.app) as client:
+                closing(TestClient(main.app)) as client:
             result = client.post("/v1/chat/completions", json={"messages": MESSAGES})
         self.assertEqual(result.status_code, 400)
 

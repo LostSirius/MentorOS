@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 BACKEND = Path(__file__).resolve().parents[1]
 SAMPLE_ENV = dotenv_values(BACKEND / ".env.example")
 
-with patch.dict(os.environ, SAMPLE_ENV), patch("dotenv.load_dotenv"):
+with patch.dict(os.environ, SAMPLE_ENV), patch("runtime_config.configure_environment"):
     import main
 
 
@@ -22,7 +23,7 @@ class LocalSkillsTest(unittest.TestCase):
             folder = Path(temp) / "literature-review"
             folder.mkdir()
             (folder / "SKILL.md").touch()
-            with TestClient(main.app) as client:
+            with closing(TestClient(main.app)) as client:
                 skills = client.get("/v1/skills").json()["skills"]
                 self.assertFalse(any(s["available"] for s in skills))
                 result = client.post(
@@ -40,7 +41,7 @@ class LocalSkillsTest(unittest.TestCase):
         self.assertEqual(frontend["NEXT_PUBLIC_SUPERVISOR_SKILLS_BACKEND_URL"], url)
 
     def test_blank_directory_uses_bundled_skills(self):
-        with TestClient(main.app) as client:
+        with closing(TestClient(main.app)) as client:
             response = client.get("/v1/skills")
             self.assertEqual(response.status_code, 200)
             skills = response.json()["skills"]

@@ -41,7 +41,7 @@ class ChatCompletionRequest(BaseModel):
 
 def provider_request(request: ChatCompletionRequest, messages: list[dict], api_key: str):
     """Return the selected provider's endpoint, headers, body and stream dialect."""
-    anthropic = api_key.startswith("sk-ant-") or api_key == os.getenv("ANTHROPIC_API_KEY")
+    anthropic = api_key.startswith("sk-ant-") or api_key == os.getenv("ANTHROPIC_API_KEY", "").strip()
     headers = {"Content-Type": "application/json"}
     payload = {"messages": messages, "stream": request.stream}
     if request.temperature is not None:
@@ -73,7 +73,10 @@ def provider_request(request: ChatCompletionRequest, messages: list[dict], api_k
 
 
 def finish_reason(reason: str | None) -> str:
-    return {"max_tokens": "length", "tool_use": "tool_calls"}.get(reason, "stop")
+    # Both limits can leave a sentence or generated JSON incomplete.
+    if reason in ("max_tokens", "model_context_window_exceeded"):
+        return "length"
+    return "tool_calls" if reason == "tool_use" else "stop"
 
 
 def anthropic_completion(data: dict, model: str) -> dict:
