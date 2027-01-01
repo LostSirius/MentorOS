@@ -116,7 +116,7 @@ npx playwright install chromium
 npm run integration -- --project=chromium
 ```
 
-已有可用的本机 Chrome 时，可将环境变量 `BROWSER_PATH` 指向其可执行文件，跳过下载 Chromium。安装工具或浏览器需要网络。测试启动[本机独立服务](../src/frontend/__tests__/playwright-test/offline-server.cjs)，使用独立目录中的临时数据。不要同时在同一构建目录启动开发模式。
+已有可用的本机 Chrome 时，可将环境变量 `BROWSER_PATH` 指向其可执行文件，跳过下载 Chromium。要同时核对三个引擎，在同一目录运行 `npx playwright install chromium firefox webkit` 和 `npm run integration`。安装工具或浏览器需要网络。测试启动[本机独立服务](../src/frontend/__tests__/playwright-test/offline-server.cjs)，使用独立目录中的临时数据。不要同时在同一构建目录启动开发模式。
 
 [浏览器场景](../src/frontend/__tests__/playwright-test/tests/workspace.spec.ts)通过真实页面控件触发 Next.js 接口。学术索引响应由本机替身提供，其中一个返回模拟限流。模型接口只返回固定样本。流程包括以下检查。
 
@@ -125,8 +125,20 @@ npm run integration -- --project=chromium
 - 修改结果表，检查总览能否拦住过期图表，再重新绘图核对数值。
 - 分别在 320 和 1280 像素窗口下检查 8 个模块的深浅色界面。用 [axe-core](https://github.com/dequelabs/axe-core) 扫描当前整页，在桌面端跳转到各模块结果区和选题评分区再次扫描，另测键盘跳转和焦点恢复。
 - [界面流程](../src/frontend/__tests__/playwright-test/tests/interface.spec.ts)覆盖本地帮助、示例预览与恢复、语言和视图切换、缩小窗口、搜索模型、存档重命名、预览附件以及语音笔记。测试使用合成图片、模拟识别事件和模拟音频流，不打开真实麦克风。
+- [聊天与附件](../src/frontend/__tests__/playwright-test/tests/chat.spec.ts)检查保存和清空密钥、等待模型加载时取消、切换图文模型、流中断后的草稿及重试。先模拟索引失败，再重建索引并提问。刷新后核对下载文件的名称和字节，移除附件后再用 `#` 找回。
+- [安装后的缓存](../src/frontend/__tests__/playwright-test/tests/storage.spec.ts)单独启用 Service Worker。上传并读取一份测试附件，再删除原件。重复读取应返回 404，缓存中不应出现 API 响应。
 
 这些自动检查未评估真实供应商的限额、模型输出质量、论文召回率或完整的辅助技术体验。
+
+### 用本机模型核对一次附件问答
+
+在[快速开始](../README.md#快速开始)中配置好 Ollama 并准备一个文本模型。打开新会话，选择这个模型，将向量服务设为「本地」。首次生成向量时需要下载模型，或提前准备[离线缓存](../README.md#附件已上传但检索找不到内容)。
+
+1. 新建一个 UTF-8 文本文件，写一行「样本编号为 JUNIPER-483」。上传后启用附件检索，提问「材料里的样本编号是什么？」。核对原文片段和编号，不要把正确编号写入问题中。
+2. 刷新同一会话，核对消息与来源，下载原文件比对内容。若另有可用文本模型，可切换后再次提问，检查实际使用的模型名称。
+3. 在附件栏移除文件并刷新，确认它不再处于选中状态，过去的回答仍可查来源。输入 `#` 和文件名的一部分，用方向键选择，再按 `Enter`。检索未命中时检查来源片段、向量服务和索引，模型凭聊天历史重复编号不能证明重新检索成功。
+
+对外部索引另做一次联网检查。只输入公开的论文题名或关键词，在检索日志中分别查看每个来源的返回条数、缓存时间、限流与失败情况。某个来源失败时，其他来源的有效条目应能继续查看。核对 DOI 和题名后再判断结果是否相关。
 
 ## 完整回归
 

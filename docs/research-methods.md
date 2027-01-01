@@ -109,4 +109,12 @@
 
 浏览器验证参考 [Playwright 无障碍测试指南](https://playwright.dev/docs/accessibility-testing)和 [axe-core 的规则与 API](https://github.com/dequelabs/axe-core/blob/develop/doc/API.md)。[完整流程测试](../src/frontend/__tests__/playwright-test/tests/workspace.spec.ts)对当前整页进行扫描，[界面测试](../src/frontend/__tests__/playwright-test/tests/interface.spec.ts)单独检查焦点、草稿、标注和窗口切换。自动检测有覆盖盲区，人工仍需核实阅读顺序、图表描述与操作含义。
 
-动态网页查阅于 2026 年 12 月 29 日，工作台交互与无障碍资料补查于 12 月 31 日。此处说明设计借鉴和工程依据。直接改编的代码、提示与素材另见[来源及许可说明](REFERENCES.md)。
+### 模型、附件与浏览器状态
+
+- 对话流参考 [HTML 标准的服务器发送事件解析规则](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream)、[Ollama 流式格式](https://docs.ollama.com/api/streaming)和[聊天接口](https://docs.ollama.com/api/chat)。[流式适配器](../src/frontend/lib/server/chat-stream.ts)区分有效结束标记、明确截断和连接提前结束。[读取端](../src/frontend/lib/consume-stream.ts)连续解码 UTF-8，再按记录拆分，避免把跨网络分块的中文字节截断。遇到不完整的回复时保留问题供用户重试。
+- [Azure OpenAI v1 接口](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle?view=foundry-classic)要求使用资源地址和部署名。[模型适配](../src/frontend/lib/server/compatible-model.ts)和[附件索引](../src/frontend/lib/retrieval/indexing.ts)共用地址规则，分别读取对话和向量部署名。[Gemini 文本与图片输入](../src/frontend/lib/server/gemini.ts)依据 [GenerateContent 请求格式](https://aistudio.google.com/api-reference/generate-content)和[流式接口](https://aistudio.google.com/api-reference/generate-content/stream-generate-content)构造，系统指令与会话内容分开传递。
+- 按照 [Claude 的停止原因说明](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)和 [OpenAI 的完成原因](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)，HTTP 成功之后还要检查输出是否因长度限制截断。[生产环境检查](../src/frontend/scripts/check-research.cjs)分别模拟正常结束、触达长度限制和无结束标记断开。
+- [生图请求](../src/frontend/app/api/figures/image/route.ts)依据 [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate)区分模型所支持的尺寸与响应参数。已保存的模型名会保留，账户是否有权调用需单独确认。生成的图像不能代替可回查原始数值的结果表。
+- [MDN 的本地存储说明](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage)解释了不同来源的存档为何相互隔离。[Next.js 14 环境变量文档](https://nextjs.org/docs/14/app/building-your-application/configuring/environment-variables)说明了公开变量在构建时写入浏览器代码的行为。参考 [Workbox 预缓存文档](https://developer.chrome.com/docs/workbox/modules/workbox-precaching)，[缓存配置](../src/frontend/next.config.js)仅用于构建产物，文件和模型配置请求需要读到当前状态。
+
+动态网页查阅于 2026 年 12 月 29 日，工作台交互与无障碍资料补查于 12 月 31 日，模型接口、流式协议与本地存储资料复核于 2027 年 1 月 1 日。此处说明设计借鉴和工程依据。直接改编的代码、提示与素材另见[来源及许可说明](REFERENCES.md)。

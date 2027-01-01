@@ -81,9 +81,9 @@ flowchart LR
     M --> T["服务端任务与证据规则"]
     T --> L["所选模型服务或 Ollama"]
     C --> L
-    T -->|选用 Supervisor| S["FastAPI · 本地技能与模型网关"]
-    C -->|技能识别或 Supervisor| S
-    S --> P["后端配置的模型服务"]
+    T -->|兼容接口指定 Supervisor| S["FastAPI · 本地流程与模型网关"]
+    C -->|自动匹配研究流程| S
+    S -->|调用模型网关时| P["后端配置的模型服务"]
     M -->|文献检索词| I["学术索引"]
 ```
 
@@ -186,13 +186,29 @@ cd MentorOS
 
 ### 2. 安装依赖并验证本地连接
 
-建议先激活 Python 虚拟环境。从仓库根目录运行以下命令。
+从仓库根目录开始。已经在使用 Python 3.10 及以上虚拟环境时，可直接执行以下命令。
 
 ```bash
 python -m pip install -r src/backend/requirements.txt
 npm ci --prefix src/frontend
 python scripts/check_agent.py
 ```
+
+<details>
+<summary><b>Windows 首次安装与单终端启动</b></summary>
+
+以下示例使用已安装的 Python 3.11。若系统没有 `py`，用 Python 3.11 解释器的完整路径替换 `py -3.11`。已有可用的 `.venv` 时跳过第一行。
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r src/backend/requirements.txt
+npm.cmd ci --prefix src/frontend
+.\scripts\dev.ps1 -CheckOnly
+```
+
+完成第 3 步的可选配置后，在仓库根目录运行 `.\scripts\dev.ps1`。它先找根目录的 `.venv`，再找 `src/backend/.venv`，最后使用系统 Python。前后端在同一个终端运行，按 `Ctrl+C` 退出。使用此方式可跳过下面两个单独启动的命令。
+
+</details>
 
 看到 `PASS · 14 procedures` 表示前端能读取 14 项内置流程，聊天意图识别、上下文切换、画布组合和中文回退检查已通过。检查会临时启动仅本机可访问的 FastAPI 服务，结束后自动关闭。它使用随仓库提供的文件，无需密钥，也不会调用模型服务。
 
@@ -206,9 +222,15 @@ cp .env.local.example .env.local
 cd ../..
 ```
 
-按需在 `.env.local` 填入 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GEMINI_API_KEY` 等。也可以启动后在 **Settings → API Keys** 中设置。
+在 `.env.local` 填入要用的服务密钥，或启动后在 **设置 → API 密钥** 中保存。前端优先使用个人设置中的非空值，清空后会重新读取环境配置。修改配置文件后重启前端。
 
-选择 Supervisor 时，请在 [后端环境配置](src/backend/.env.example)中设置准备使用的服务密钥和模型，保存为 `src/backend/.env`。建议只配置要使用的一家服务。后端没有收到单次请求的上游密钥时，优先使用 `ANTHROPIC_API_KEY`，其次使用 `OPENAI_API_KEY`。`ANTHROPIC_MODEL` 和 `OPENAI_MODEL` 可指定对应的模型。请按[服务商的可用模型和接口限制](docs/research-methods.md#界面与工程依据)选择，代理使用的别名需与实际服务匹配。
+- **Ollama**　将 `NEXT_PUBLIC_OLLAMA_URL` 设为浏览器可访问的地址，例如 `http://127.0.0.1:11434`。先启动 Ollama 并准备好模型，再在设置里点「刷新模型」。生产环境修改 `NEXT_PUBLIC_` 变量后需要重新构建。聊天模型与[附件的向量服务](#附件已上传但检索找不到内容)分别选择。
+- **OpenAI 兼容服务**　填写 `OPENAI_API_KEY` 和 `OPENAI_API_BASE`。只写协议、主机和端口时会补上 `/v1`。服务使用自定义路径时，请填写完整的 API 根地址，例如 `https://example.org/gateway/v1`。模型列表、聊天、研究任务和远程向量都会使用这个地址。Azure 模式还需配置资源地址和对应的部署名。
+- **专用生图接口**　在图表模块单独配置。密钥保存在当前浏览器，公共设备请勿保存。使用实验结果表绘制数值图无需生图密钥。
+
+**科研助手与模型网关**　工作台会自动匹配研究流程。你只需选择实际用于回答的模型，例如已安装的 Ollama 模型。匹配流程本身无需模型密钥。
+
+通过兼容接口调用 Supervisor 模型网关（`POST /v1/chat/completions`）时，可参考[后端环境示例](src/backend/.env.example)填写 `src/backend/.env`。后端优先读取非空的进程环境变量，再读取后端配置。两处均未配置 Anthropic 或 OpenAI 密钥时，才会尝试读取前端 `.env.local` 中的相应密钥及服务地址。若未随请求提供密钥且两家均已配置，优先使用 Anthropic。建议只配置需要的服务，用 `ANTHROPIC_MODEL` 或 `OPENAI_MODEL` 指定[可用模型](docs/research-methods.md#界面与工程依据)。
 
 > [!WARNING]
 > `.env.local` 已被 Git 忽略。不要把真实 API Key 写入源码、Issue、日志或提交历史。
@@ -228,10 +250,12 @@ python main.py          # http://127.0.0.1:8000
 
 ```bash
 cd src/frontend
-npm run dev             # http://localhost:3000
+npm run dev             # http://127.0.0.1:3000
 ```
 
-在浏览器打开 **[http://localhost:3000](http://localhost:3000)**。Windows 也可以在仓库根目录执行 `.\scripts\dev.ps1`。
+首次使用可打开 **[http://127.0.0.1:3000](http://127.0.0.1:3000)**。开发服务器和本地助手默认只监听本机。也可以在激活了虚拟环境的仓库根目录运行 `python scripts/dev.py`，同时启动两个服务。
+
+> 如果你此前使用 `http://localhost:3000`，请继续使用原地址。浏览器按协议、主机和端口隔离研究存档和部分偏好。更换地址后找不到旧存档时，先回原地址导出备份，再在新地址恢复为副本。
 
 在 **设置 → API 密钥 → 科研助手** 查看实际连接状态。若先启动了前端，等后端启动后点击「重新检查」即可恢复连接。此处只检查科研工具的加载情况，模型服务需另行配置。
 
@@ -280,7 +304,11 @@ npm run dev             # http://localhost:3000
 
 ### 附件已上传，但检索找不到内容
 
-上传与索引是两个步骤。请先检查文件是否有可提取的文本，再核对聊天选用的向量服务是否与索引时一致。扫描版 PDF 需要先识别文字。若提示索引失败，保留原文件，解决模型或密钥问题后再上传。切换向量服务后需要使用对应服务重新建立索引。
+上传成功后，工作台还需要把正文编入索引。如果索引失败或切换了向量服务，可按以下步骤恢复。
+
+1. 确认文件有可提取的文字。扫描版 PDF 需要先识别文字。在聊天的模型设置里核对「向量服务」。
+2. 保留已上传的文件。在附件栏打开 **文件检索设置 → 重建附件索引**。如果之前已移除附件，可以在输入框中用 `#文件名` 找回，按方向键选择，按 `Enter` 确认。
+3. 看到重建完成的提示后再发送问题，检查回答引用的原文。点击附件名可以下载原文件。从当前会话移除附件会停止在后续提问中使用它，资料库原件和已有回答的来源记录会保留。
 
 - **本地向量**使用 `Xenova/all-MiniLM-L6-v2`，首次使用默认会下载模型。已有完整的 Transformers.js 缓存时，可在 `src/frontend/.env.local` 设置 `MENTOROS_EMBEDDING_CACHE` 为缓存根目录的绝对路径，重启前端后仅从本机加载。根目录下应有 `Xenova/all-MiniLM-L6-v2/`，其中包含模型配置、分词器文件及 `onnx/model_quantized.onnx`。指定目录不完整时会提示错误，不会转用远程服务。
 - **远程向量**会向配置的服务发送文本片段或检索词。先确认提供商、密钥和服务地址。使用兼容服务时，向量接口和聊天接口共用 `OPENAI_API_BASE`。Azure 还需配置向量部署。
