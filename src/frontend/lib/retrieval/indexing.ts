@@ -4,6 +4,8 @@ import {
   type Provider
 } from "@/lib/local/file-items"
 import { readDb, writeDb, type LocalRow } from "@/lib/local/store"
+import { azureBaseURL } from "@/lib/models/azure"
+import { openAIBaseURL } from "@/lib/envs"
 import type { Tables } from "@/supabase/types"
 import type { FileItemChunk } from "@/types"
 import OpenAI from "openai"
@@ -67,40 +69,32 @@ export async function embed(
     }
   } else {
     const azure = profile.use_azure_openai
-    const key = azure ? profile.azure_openai_api_key : profile.openai_api_key
+    const key = (
+      azure ? profile.azure_openai_api_key : profile.openai_api_key
+    )?.trim()
     if (!key)
       throw new RetrievalError(
         "Configure the embedding API key or use local embeddings."
       )
-    if (
-      azure &&
-      (!profile.azure_openai_endpoint || !profile.azure_openai_embeddings_id)
-    ) {
+    const endpoint = profile.azure_openai_endpoint?.trim()
+    const deployment = profile.azure_openai_embeddings_id?.trim()
+    if (azure && (!endpoint || !deployment)) {
       throw new RetrievalError(
         "Configure the Azure embedding endpoint and deployment."
       )
     }
-    const base = profile.azure_openai_endpoint?.replace(/\/+$/, "")
-    const client = new OpenAI(
-      azure
-        ? {
-            apiKey: key,
-            baseURL:
-              base +
-              "/openai/deployments/" +
-              profile.azure_openai_embeddings_id,
-            defaultQuery: { "api-version": "2023-12-01-preview" },
-            defaultHeaders: { "api-key": key }
-          }
-        : {
-            apiKey: key,
-            organization: profile.openai_organization_id,
-            baseURL: process.env.OPENAI_API_BASE || undefined
-          }
-    )
+    const baseURL = azure ? azureBaseURL(endpoint!) : openAIBaseURL()
+    const client = new OpenAI({
+      apiKey: key,
+      baseURL,
+      organization: azure ? null : profile.openai_organization_id,
+      project: baseURL ? null : undefined,
+      maxRetries: 0,
+      timeout: 120000
+    })
     try {
       const { data } = await client.embeddings.create({
-        model: "text-embedding-3-small",
+        model: azure ? deployment! : "text-embedding-3-small",
         encoding_format: "float",
         input: inputs
       })

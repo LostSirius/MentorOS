@@ -125,6 +125,41 @@ describe("one local transaction per chat turn", () => {
     expect(writeDb).toHaveBeenCalledTimes(4)
   })
 
+  it("commits the selected model and retrieval provider only with a successful turn", () => {
+    run(turn)
+    const request = next({
+      newChat: false,
+      model: "fixture-v2",
+      settings: {
+        ...turn.settings!,
+        model: "fixture-v2",
+        temperature: 0.3,
+        contextLength: 8192,
+        embeddingsProvider: "local"
+      }
+    })
+    expect(run({ ...request, reply: "" }).error).toBeTruthy()
+    expect(disk.chats[0].model).toBe(turn.model)
+    expect(run(request).error).toBeNull()
+    expect(disk.chats[0]).toMatchObject({
+      model: "fixture-v2",
+      temperature: 0.3,
+      context_length: 8192,
+      embeddings_provider: "local",
+      name: turn.prompt
+    })
+    expect(disk.messages.map(row => row.model)).toEqual([
+      turn.model,
+      turn.model,
+      "fixture-v2",
+      "fixture-v2"
+    ])
+    expect(
+      run({ ...request, chatId: "deleted", expected: [] }).error?.code
+    ).toBe("CHAT_CHANGED")
+    expect(writeDb).toHaveBeenCalledTimes(2)
+  })
+
   it("rejects concurrent appends, stale edits, and stale retries without modifying the file", () => {
     run(turn)
     const stale = next({ action: "edit", questionId: "first" })

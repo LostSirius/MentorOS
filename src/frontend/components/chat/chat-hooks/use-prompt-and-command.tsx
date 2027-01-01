@@ -37,7 +37,9 @@ export const usePromptAndCommand = () => {
   const handleInputChange = (value: string) => {
     // Assistants / presets / tools / prompt templates are retired from the UI.
     // Keep #file picker for research document attachment.
-    const hashtagTextRegex = /#([^ ]*)$/
+    // Allow a Chinese sentence immediately before the file shortcut.
+    // C#, URL fragments and Markdown headings are ordinary draft text.
+    const hashtagTextRegex = /(?:^|[\s，。；：、！？\u3400-\u9fff])#([^\s#]*)$/
     const hashtagMatch = value.match(hashtagTextRegex)
 
     if (isPromptPickerOpen) setIsPromptPickerOpen(false)
@@ -87,7 +89,7 @@ export const usePromptAndCommand = () => {
       return prev
     })
 
-    setUserInput(userInput.replace(/#[^ ]*$/, ""))
+    setUserInput(userInput.replace(/#[^\s#]*$/, ""))
   }
 
   const handleSelectUserCollection = async (
@@ -118,7 +120,7 @@ export const usePromptAndCommand = () => {
       return [...prev, ...newFiles]
     })
 
-    setUserInput(userInput.replace(/#[^ ]*$/, ""))
+    setUserInput(userInput.replace(/#[^\s#]*$/, ""))
   }
 
   const handleSelectTool = (tool: Tables<"tools">) => {

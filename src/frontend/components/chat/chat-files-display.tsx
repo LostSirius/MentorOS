@@ -1,6 +1,8 @@
 import { ChatbotUIContext } from "@/context/context"
 import { ChatPanelVisible } from "@/context/workspace-view"
-import { getFileFromStorage } from "@/db/storage/files"
+import { readStoredFile } from "@/db/storage/files"
+import { downloadBlob } from "@/lib/research-export"
+import { detachChatFile } from "@/db/chat-files"
 import useHotkey from "@/lib/hooks/use-hotkey"
 import { ChatFile, MessageImage } from "@/types"
 import {
@@ -38,6 +40,9 @@ export function ChatFilesDisplay() {
   const visible = useContext(ChatPanelVisible)
   const {
     files,
+    selectedChat,
+    loadedChatRoute,
+    isGenerating,
     newMessageImages,
     setNewMessageImages,
     newMessageFiles,
@@ -50,6 +55,7 @@ export function ChatFilesDisplay() {
     setUseRetrieval
   } = useContext(ChatbotUIContext)
   const [preview, setPreview] = useState<MessageImage | null>(null)
+  const [detaching, setDetaching] = useState<string | null>(null)
   const documents = [
     ...newMessageFiles.filter(file => !chatFiles.some(c => c.id === file.id)),
     ...chatFiles
@@ -70,12 +76,30 @@ export function ChatFilesDisplay() {
   const openFile = async (file: ChatFile) => {
     try {
       const record = files.find(f => f.id === file.id)
-      const link = record && (await getFileFromStorage(record.file_path))
-      if (link) window.open(link, "_blank", "noopener,noreferrer")
-      else toast.error(t("research.ui.files.fileMissing"))
+      if (!record) throw new Error("Missing file")
+      const data = await readStoredFile(record.file_path)
+      downloadBlob(file.name, data)
     } catch {
       toast.error(t("research.ui.files.fileMissing"))
     }
+  }
+
+  const removeDocument = async (id: string) => {
+    const route = loadedChatRoute.current
+    if (selectedChat && chatFiles.some(file => file.id === id)) {
+      try {
+        setDetaching(id)
+        await detachChatFile(selectedChat.id, id)
+        if (loadedChatRoute.current !== route) return
+      } catch {
+        toast.error(t("research.ui.files.detachError"))
+        return
+      } finally {
+        setDetaching(null)
+      }
+    }
+    setNewMessageFiles(previous => previous.filter(item => item.id !== id))
+    setChatFiles(previous => previous.filter(item => item.id !== id))
   }
 
   return (
@@ -117,7 +141,7 @@ export function ChatFilesDisplay() {
                   : "research.ui.files.retrievalOff"
               )}
             </button>
-            <ChatRetrievalSettings />
+            <ChatRetrievalSettings documents={documents} />
           </>
         )}
       </div>
@@ -183,14 +207,8 @@ export function ChatFilesDisplay() {
                   type="button"
                   className="attachment-remove"
                   aria-label={t("research.ui.files.remove") + " · " + file.name}
-                  onClick={() => {
-                    setNewMessageFiles(previous =>
-                      previous.filter(item => item.id !== file.id)
-                    )
-                    setChatFiles(previous =>
-                      previous.filter(item => item.id !== file.id)
-                    )
-                  }}
+                  disabled={isGenerating || detaching !== null}
+                  onClick={() => void removeDocument(file.id)}
                 >
                   <IconX aria-hidden="true" size={16} />
                 </button>

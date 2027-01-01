@@ -9,8 +9,12 @@ import {
   WorkspaceImage
 } from "@/types"
 import { AssistantImage } from "@/types/images/assistant-image"
-import { VALID_ENV_KEYS } from "@/types/valid-keys"
-import { Dispatch, MutableRefObject, SetStateAction, createContext } from "react"
+import {
+  Dispatch,
+  MutableRefObject,
+  SetStateAction,
+  createContext
+} from "react"
 
 interface ChatbotUIContext {
   // PROFILE STORE
@@ -40,14 +44,14 @@ interface ChatbotUIContext {
   setWorkspaces: Dispatch<SetStateAction<Tables<"workspaces">[]>>
 
   // MODELS STORE
-  envKeyMap: Record<string, VALID_ENV_KEYS>
-  setEnvKeyMap: Dispatch<SetStateAction<Record<string, VALID_ENV_KEYS>>>
+  envKeyMap: Record<string, boolean>
+  refreshModels: () => void
+  waitForModel: (id: string, signal: AbortSignal) => Promise<LLM | undefined>
+  refreshingModels: boolean
+  failedCatalogs: string[]
   availableHostedModels: LLM[]
-  setAvailableHostedModels: Dispatch<SetStateAction<LLM[]>>
   availableLocalModels: LLM[]
-  setAvailableLocalModels: Dispatch<SetStateAction<LLM[]>>
   availableOpenRouterModels: OpenRouterLLM[]
-  setAvailableOpenRouterModels: Dispatch<SetStateAction<OpenRouterLLM[]>>
 
   // WORKSPACE STORE
   selectedWorkspace: Tables<"workspaces"> | null
@@ -140,13 +144,13 @@ export const ChatbotUIContext = createContext<ChatbotUIContext>({
 
   // MODELS STORE
   envKeyMap: {},
-  setEnvKeyMap: () => {},
+  refreshModels: () => {},
+  waitForModel: async () => undefined,
+  refreshingModels: false,
+  failedCatalogs: [],
   availableHostedModels: [],
-  setAvailableHostedModels: () => {},
   availableLocalModels: [],
-  setAvailableLocalModels: () => {},
   availableOpenRouterModels: [],
-  setAvailableOpenRouterModels: () => {},
 
   // WORKSPACE STORE
   selectedWorkspace: null,

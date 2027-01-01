@@ -3,7 +3,7 @@ import type { ChatTurn } from "@/types/chat-turn"
 import { applyChatTurn } from "./chat-turn"
 import { matchFileItems } from "./file-items"
 import { releasePreviousImages } from "./uploads"
-import { RELATION_MAP, LocalTable } from "./constants"
+import { LOCAL_USER_ID, RELATION_MAP, LocalTable } from "./constants"
 import { LocalDatabase, LocalRow, readDb, writeDb } from "./store"
 
 export type QueryFilter = {
@@ -86,6 +86,35 @@ function attachRelations(
 }
 
 function runRpc(db: LocalDatabase, name: string, args: Record<string, any>) {
+  if (name === "register_file") {
+    const { file, workspaceId } = args
+    if (
+      !file ||
+      typeof file.id !== "string" ||
+      !file.id ||
+      file.user_id !== LOCAL_USER_ID ||
+      file.file_path !== LOCAL_USER_ID + "/" + file.id ||
+      !db.workspaces.some(
+        w => w.id === workspaceId && w.user_id === LOCAL_USER_ID
+      ) ||
+      db.files.some(row => row.id === file.id)
+    )
+      return {
+        data: null,
+        error: { message: "Cannot register this attachment." }
+      }
+    const created_at = new Date().toISOString()
+    db.files.push({ ...file, created_at, updated_at: null })
+    db.file_workspaces.push({
+      user_id: LOCAL_USER_ID,
+      workspace_id: workspaceId,
+      file_id: file.id,
+      created_at,
+      updated_at: null
+    })
+    writeDb(db)
+    return { data: file.id, error: null }
+  }
   if (name === "match_file_items_local" || name === "match_file_items_openai") {
     const provider = name === "match_file_items_local" ? "local" : "openai"
     return matchFileItems(db, provider, args)

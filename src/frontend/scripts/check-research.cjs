@@ -74,9 +74,21 @@ async function check() {
       procedure: req.headers["x-mentoros-procedure"],
       input
     })
+    if (req.url === "/v1/embeddings" || req.url === "/openai/v1/embeddings") {
+      res.writeHead(200, { "Content-Type": "application/json" })
+      return res.end(
+        JSON.stringify({
+          data: input.input.map((_, index) => ({ index, embedding: [1, 0] }))
+        })
+      )
+    }
     const anthropic = req.url === "/v1/messages"
     if (input.stream) {
       res.writeHead(200, { "Content-Type": "text/event-stream" })
+      if (!anthropic)
+        res.write(
+          'data: {"choices":[{"index":0,"delta":{"role":"assistant"}}]}\n\ndata: {"choices":[]}\n\n'
+        )
       for (const text of ["本地", "验证"]) {
         const chunk = anthropic
           ? {
@@ -90,6 +102,14 @@ async function check() {
             "data: " +
             JSON.stringify(chunk) +
             "\n\n"
+        )
+      }
+      if (input.model === "fixture-disconnected-stream") return res.end()
+      if (input.model === "fixture-limited-stream") {
+        res.write(
+          anthropic
+            ? 'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n'
+            : 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}\n\n'
         )
       }
       return res.end(
@@ -130,12 +150,17 @@ async function check() {
     process.env.NODE_ENV = "production"
     process.env.NEXT_TELEMETRY_DISABLED = "1"
     const mock = await listen(provider)
-    process.env.OPENAI_API_BASE = mock + "/v1"
+    process.env.OPENAI_API_BASE = mock
     process.env.ANTHROPIC_BASE_URL = mock
     process.env.ANTHROPIC_API_KEY = "fake-anthropic-test"
     process.env.SUPERVISOR_SKILLS_BACKEND_URL = mock
     process.env.SUPERVISOR_SKILLS_API_KEY = "fake-local-test"
     process.env.OPENAI_API_KEY = "fake-local-test"
+    process.env.AZURE_OPENAI_ENDPOINT = mock + "/"
+    process.env.AZURE_OPENAI_API_KEY = "fake-local-azure"
+    process.env.AZURE_GPT_35_TURBO_NAME = "conversation-deployment"
+    process.env.AZURE_GPT_45_VISION_NAME = "vision-deployment"
+    process.env.AZURE_EMBEDDINGS_NAME = "embedding-deployment"
     app = require("next")({ dev: false, dir: path.resolve(__dirname, "..") })
     await app.prepare()
     server = http.createServer(app.getRequestHandler())
@@ -249,6 +274,127 @@ async function check() {
       )
     }
     assert.equal(calls.length, 10)
+    // Raw text clients still work above. The workspace must detect partial
+    // output even when the upstream HTTP status is 200.
+    for (const name of ["openai", "anthropic", "supervisor-skills"]) {
+      for (const model of [
+        "fixture-complete-stream",
+        "fixture-disconnected-stream",
+        "fixture-limited-stream"
+      ]) {
+        const response = await fetch(url + "/api/chat/" + name, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/x-ndjson"
+          },
+          body: JSON.stringify({
+            chatSettings: { model, temperature: 0 },
+            messages: [{ role: "user", content: "Streaming test" }]
+          }),
+          signal: AbortSignal.timeout(20000)
+        })
+        assert.equal(response.status, 200, name)
+        assert.match(
+          response.headers.get("content-type"),
+          /^application\/x-ndjson/
+        )
+        const lines = (await response.text())
+          .trim()
+          .split("\n")
+          .map(row => JSON.parse(row))
+        assert.equal(
+          lines
+            .slice(0, -1)
+            .map(row => row.message.content)
+            .join(""),
+          "本地验证"
+        )
+        assert.deepEqual(
+          lines.at(-1),
+          model === "fixture-complete-stream"
+            ? { done: true }
+            : { error: "incomplete" }
+        )
+      }
+    }
+    const workspaceId = "00000000-0000-4000-8000-000000000003"
+    const user_id = "00000000-0000-4000-8000-000000000001"
+    // Production file paths use IDs. A re-index reads the original bytes
+    // regardless of name, suffix case, or an empty browser MIME type.
+    async function storeFile(id, name, bytes) {
+      const file_path = user_id + "/" + id
+      const form = new FormData()
+      form.set("bucket", "files")
+      form.set("path", file_path)
+      form.set("file", new Blob([bytes]), name)
+      await post("local-storage", form, 200)
+      const registered = await post(
+        "local-db",
+        JSON.stringify({
+          table: "files",
+          action: "rpc",
+          rpcName: "register_file",
+          rpcArgs: {
+            workspaceId,
+            file: { id, user_id, file_path, name, tokens: 0 }
+          }
+        }),
+        200
+      )
+      assert.equal(registered.data, id)
+    }
+    async function reindex(id) {
+      const form = new FormData()
+      form.set("file_id", id)
+      form.set("embeddingsProvider", "openai")
+      const res = await fetch(url + "/api/retrieval/process", {
+        method: "POST",
+        body: form
+      })
+      assert.equal(res.status, 200, id + " " + (await res.text()))
+    }
+    for (const [id, name, bytes] of [
+      ["doc", "实验记录.DOCX", await docx()],
+      ["pdf", "实验记录.pdf", pdf()],
+      ["md", "实验记录.markdown", "# Synthetic field log"]
+    ]) {
+      await storeFile(id, name, bytes)
+      await reindex(id)
+      assert.ok(
+        calls.at(-1).input.input.join(" ").includes("Synthetic field log")
+      )
+    }
+    const profileUpdate = await post(
+      "local-db",
+      JSON.stringify({
+        table: "profiles",
+        action: "update",
+        data: { use_azure_openai: true },
+        filters: [{ column: "user_id", value: user_id }]
+      }),
+      200
+    )
+    assert.equal(profileUpdate.error, null)
+    await reindex("doc")
+    assert.equal(calls.at(-1).path, "/openai/v1/embeddings")
+    assert.equal(calls.at(-1).input.model, "embedding-deployment")
+    await evaluate("openai", "gpt-3.5-turbo", 200)
+    assert.equal(calls.at(-1).path, "/openai/v1/chat/completions")
+    assert.equal(calls.at(-1).input.model, "conversation-deployment")
+    const vision = await fetch(url + "/api/chat/azure", {
+      method: "POST",
+      body: JSON.stringify({
+        chatSettings: { model: "gpt-4-vision-preview", temperature: 0 },
+        messages: [{ role: "user", content: "Synthetic chat" }]
+      })
+    })
+    assert.equal(vision.status, 200)
+    assert.equal(await vision.text(), "本地验证")
+    assert.equal(calls.at(-1).input.model, "vision-deployment")
+    const prior = calls.length
+    await evaluate("openai", "gpt-4o", 400)
+    assert.equal(calls.length, prior)
     console.log(
       "Production PDF, DOCX, truncation, bundled procedures and local model transports passed."
     )

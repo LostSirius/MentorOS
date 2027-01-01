@@ -23,9 +23,9 @@ export const uploadFile = async (
   const safeId = /^[a-zA-Z0-9._-]+$/.test(payload.file_id)
     ? payload.file_id
     : btoa(unescape(encodeURIComponent(payload.file_id)))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "")
 
   const filePath = `${payload.user_id}/${safeId}`
 
@@ -51,13 +51,20 @@ export const deleteFileFromStorage = async (filePath: string) => {
   }
 }
 
+export async function readStoredFile(filePath: string) {
+  const { data, error } = await supabase.storage
+    .from("files")
+    .download(filePath)
+  if (error || !data) throw new Error("Error downloading file")
+  return data
+}
+
 export const getFileFromStorage = async (filePath: string) => {
   const { data, error } = await supabase.storage
     .from("files")
     .createSignedUrl(filePath, 60 * 60 * 24) // 24hrs
 
   if (error) {
-    console.error(`Error uploading file with path: ${filePath}`, error)
     throw new Error("Error downloading file")
   }
 

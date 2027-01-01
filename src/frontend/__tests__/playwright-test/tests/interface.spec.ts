@@ -120,6 +120,18 @@ test("the built-in sample is read-only until confirmed and restores as a separat
   await expect(sheet).toBeHidden()
   await expect(topic).toHaveValue("My unsaved study")
   await expect(editor).toHaveValue("My unsent question")
+  // Explicit English links must not change the numeric loopback origin.
+  // localhost has different browser storage even when it is the same server.
+  const english = origin() + "/en/" + workspace + "/chat"
+  await page.goto(english)
+  await expect(page).toHaveURL(english)
+  await expect(
+    controls(page).chat.getByRole("textbox", { name: en.load.message })
+  ).toBeVisible()
+  expect(await archives()).toEqual(copies)
+  await page.goto(origin() + "/zh/" + workspace + "/chat")
+  await expect(editor).toBeVisible()
+  expect(await archives()).toEqual(copies)
   expect(errors).toEqual([])
 })
 

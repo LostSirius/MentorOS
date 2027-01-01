@@ -4,7 +4,17 @@ const withBundleAnalyzer = require("@next/bundle-analyzer")({
 })
 
 const withPWA = require("next-pwa")({
-  dest: "public"
+  dest: "public",
+  disable: process.env.NODE_ENV !== "production",
+  // The app router does not load next-pwa's pages-router main.js entry.
+  register: false,
+  cacheStartUrl: false,
+  dynamicStartUrl: false,
+  // Precache only app assets. Model lists, private uploads, API results,
+  // workspace pages and external requests must never use a stale response.
+  runtimeCaching: [],
+  buildExcludes: [/app-build-manifest\.json$/],
+  publicExcludes: ["!noprecache/**/*", "!readme/**/*", "!supervisor-skills-demo.html"]
 })
 
 module.exports = withBundleAnalyzer(

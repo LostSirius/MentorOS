@@ -1,4 +1,4 @@
-import { throwIfAborted } from "@/lib/consume-stream"
+import { IncompleteReplyError, throwIfAborted } from "@/lib/consume-stream"
 import { ChatbotUIContext } from "@/context/context"
 import { ChatDraftContext } from "@/context/chat-draft-context"
 import { CopilotContext, CanvasMode } from "@/context/copilot-context"
@@ -7,7 +7,11 @@ import { getAssistantFilesByAssistantId } from "@/db/assistant-files"
 import { getAssistantToolsByAssistantId } from "@/db/assistant-tools"
 import { getCollectionFilesByCollectionId } from "@/db/collection-files"
 import { ChatChangedError } from "@/db/messages"
-import { buildFinalMessages } from "@/lib/build-prompt"
+import {
+  buildFinalMessages,
+  ChatImageError,
+  ContextLengthError
+} from "@/lib/build-prompt"
 import { emitPetEvent } from "@/lib/desktop-pet/events"
 import { Tables } from "@/supabase/types"
 import { ChatMessage, ChatPayload, LLMID } from "@/types"
@@ -47,6 +51,7 @@ export const useChatHandler = () => {
     availableHostedModels,
     availableLocalModels,
     availableOpenRouterModels,
+    waitForModel,
     chatRequest,
     loadedChatRoute,
     chatSettings,
@@ -230,12 +235,17 @@ export const useChatHandler = () => {
       setIsFilePickerOpen(false)
       if (appending) setNewMessageImages([])
 
-      const modelData = workspaceModel(chatSettings?.model, [
+      let modelData = workspaceModel(chatSettings?.model, [
         models,
         availableHostedModels,
         availableLocalModels,
         availableOpenRouterModels
       ])
+      if (!modelData && chatSettings?.model) {
+        modelData = await waitForModel(chatSettings.model, signal)
+        throwIfAborted(signal)
+      }
+      if (!modelData) throw new Error(t("research.load.missingModel"))
 
       validateChatSettings(
         chatSettings,
@@ -249,6 +259,7 @@ export const useChatHandler = () => {
         editIndex === undefined
           ? pendingImages.map(image => image.base64)
           : (history[editIndex].message.image_paths ?? [])
+      if (b64Images.length && !modelData?.imageInput) throw new ChatImageError()
 
       let retrievedFileItems: Tables<"file_items">[] = []
 
@@ -329,7 +340,10 @@ export const useChatHandler = () => {
         workspaceInstr = workspaceInstr + fileCtx
       }
 
-      let payload: ChatPayload = {
+      const activeFiles = new Set(
+        [...pendingFiles, ...chatFiles].map(file => file.id)
+      )
+      const payload: ChatPayload = {
         chatSettings: chatSettings!,
         workspaceInstructions: workspaceInstr,
         chatMessages: isRegeneration
@@ -337,7 +351,11 @@ export const useChatHandler = () => {
           : [...chatMessages, tempUserChatMessage],
         assistant: selectedChat?.assistant_id ? selectedAssistant : null,
         messageFileItems: retrievedFileItems,
-        chatFileItems: chatFileItems,
+        // Keep prior citations visible, but don't reattach their source text
+        // after a user disables retrieval or detaches a document.
+        chatFileItems: useRetrieval
+          ? chatFileItems.filter(item => activeFiles.has(item.file_id))
+          : [],
         skillSystemPrompt: agentSkillPrompt,
         apiKey: apiKey || undefined
       }
@@ -465,16 +483,26 @@ export const useChatHandler = () => {
       if (chatRequest.current !== newAbortController) return
       setChatMessages(history)
       if (appending) {
-        setUserInput(draft => draft || messageContent)
+        setUserInput(draft =>
+          draft && draft !== messageContent
+            ? messageContent + "\n" + draft
+            : messageContent
+        )
         setNewMessageImages(images => [...pendingImages, ...images])
       }
       if (!signal.aborted) {
         const message =
           error instanceof ChatChangedError
             ? t("research.load.chatChanged")
-            : error instanceof Error
-              ? error.message
-              : t("research.load.sendError")
+            : error instanceof ChatImageError
+              ? t("research.ui.files.imageUnavailable")
+              : error instanceof ContextLengthError
+                ? t("research.load.contextFull")
+                : error instanceof IncompleteReplyError
+                  ? t("research.load.incompleteReply")
+                  : error instanceof Error
+                    ? error.message
+                    : t("research.load.sendError")
         toast.error(message)
         emitPetEvent({ type: "chat-error", message })
       }

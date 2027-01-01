@@ -114,6 +114,8 @@ async function check() {
     for (const provider of cache ? ["openai", "local"] : ["openai"]) {
       const before = requests
       await index("a", provider)
+      // A hit on one attachment cannot hide a missing index on another.
+      await query(provider, ["a", "b"], first, 422)
       await index("b", provider)
       await index("b", provider)
       const response = JSON.parse(

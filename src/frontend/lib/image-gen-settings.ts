@@ -8,7 +8,7 @@ export type ImageGenSettings = {
   /** e.g. https://api.openai.com/v1 or a compatible gateway */
   baseUrl: string
   apiKey: string
-  /** e.g. dall-e-3, gpt-image-1, flux-… */
+  /** Explicit model name from the image service */
   model: string
   /** OpenAI-style size string */
   size: string
@@ -17,7 +17,7 @@ export type ImageGenSettings = {
 export const DEFAULT_IMAGE_GEN_SETTINGS: ImageGenSettings = {
   baseUrl: "https://api.openai.com/v1",
   apiKey: "",
-  model: "dall-e-3",
+  model: "gpt-image-2.6-flare",
   size: "1024x1024"
 }
 
@@ -29,9 +29,11 @@ export function loadImageGenSettings(): ImageGenSettings {
     if (!raw) return { ...DEFAULT_IMAGE_GEN_SETTINGS }
     const parsed = JSON.parse(raw) as Partial<ImageGenSettings>
     return {
-      baseUrl: String(parsed.baseUrl || DEFAULT_IMAGE_GEN_SETTINGS.baseUrl).trim(),
+      baseUrl: String(
+        parsed.baseUrl ?? DEFAULT_IMAGE_GEN_SETTINGS.baseUrl
+      ).trim(),
       apiKey: String(parsed.apiKey || "").trim(),
-      model: String(parsed.model || DEFAULT_IMAGE_GEN_SETTINGS.model).trim(),
+      model: String(parsed.model ?? DEFAULT_IMAGE_GEN_SETTINGS.model).trim(),
       size: String(parsed.size || DEFAULT_IMAGE_GEN_SETTINGS.size).trim()
     }
   } catch {
@@ -54,15 +56,15 @@ export function saveImageGenSettings(settings: ImageGenSettings): void {
 
 export function isImageGenConfigured(settings: ImageGenSettings): boolean {
   return Boolean(
-    settings.baseUrl.trim() &&
-      settings.apiKey.trim() &&
-      settings.model.trim()
+    settings.baseUrl.trim() && settings.apiKey.trim() && settings.model.trim()
   )
 }
 
 /** Normalize to …/v1 root without trailing slash. */
 export function normalizeImageGenBaseUrl(raw: string): string {
-  let u = String(raw || "").trim().replace(/\/+$/, "")
+  let u = String(raw || "")
+    .trim()
+    .replace(/\/+$/, "")
   if (!u) return DEFAULT_IMAGE_GEN_SETTINGS.baseUrl
   if (u.endsWith("/images/generations")) {
     u = u.replace(/\/images\/generations$/, "")

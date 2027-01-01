@@ -34,6 +34,7 @@ jest.mock("@/lib/use-figure-image-url", () => ({
   useFigureImageUrl: () => ({})
 }))
 jest.mock("@/lib/image-gen-settings", () => ({
+  ...jest.requireActual("@/lib/image-gen-settings"),
   loadImageGenSettings: () => ({
     baseUrl: "https://example.invalid/v1",
     apiKey: "fixture",

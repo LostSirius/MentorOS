@@ -24,7 +24,7 @@ test("Ollama records survive every byte boundary, CRLF and no final newline", as
         text += part
       },
       new AbortController().signal,
-      "ollama"
+      "ndjson"
     )
     expect(text).toBe("分词🌏")
   }
@@ -41,7 +41,14 @@ test("hosted responses preserve line breaks and UTF-8 across chunks", async () =
   expect(output.join("")).toBe("A\n你好，世界")
 })
 
-test.each(['{"message":', '{"error":"offline"}', "{}"])(
+test.each([
+  '{"message":',
+  '{"error":"offline"}',
+  "{}",
+  '{"message":{"content":"partial"},"done":false}\n',
+  '{"message":{"content":"partial"},"done":true,"done_reason":"length"}',
+  '{"done":true}\n{"message":{"content":"extra"}}'
+])(
   "does not treat a broken or failed model record as a successful reply",
   async record => {
     const stream = chunks(encode(record))
@@ -50,7 +57,7 @@ test.each(['{"message":', '{"error":"offline"}', "{}"])(
         stream,
         jest.fn(),
         new AbortController().signal,
-        "ollama"
+        "ndjson"
       )
     ).rejects.toThrow()
     expect(stream.locked).toBe(false)

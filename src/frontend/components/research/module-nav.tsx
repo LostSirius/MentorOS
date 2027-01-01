@@ -86,7 +86,11 @@ export const ModuleNav: FC<ModuleNavProps> = ({
           )}
           aria-expanded={archiveOpen}
           aria-controls="research-archives"
-          onClick={onToggleArchive}
+          onClick={event => {
+            // WebKit can leave focus on the page after a pointer click.
+            event.currentTarget.focus({ preventScroll: true })
+            onToggleArchive()
+          }}
           onKeyDown={event => {
             if (archiveOpen && event.key === "Escape") onToggleArchive()
           }}

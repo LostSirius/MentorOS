@@ -4,10 +4,7 @@ import { PROFILE_CONTEXT_MAX, PROFILE_DISPLAY_NAME_MAX } from "@/db/limits"
 import { updateProfile } from "@/db/profile"
 import { uploadProfileImage } from "@/db/storage/profile-images"
 import { ArchiveTransfer } from "./archive-transfer"
-import { fetchOpenRouterModels } from "@/lib/models/fetch-models"
-import { LLM_LIST_MAP } from "@/lib/models/llm/llm-list"
 import { supabase } from "@/lib/supabase/browser-client"
-import { OpenRouterLLM } from "@/types"
 import {
   IconHelpCircle,
   IconKey,
@@ -60,9 +57,9 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
     profile,
     setProfile,
     envKeyMap,
-    setAvailableHostedModels,
-    setAvailableOpenRouterModels,
-    availableOpenRouterModels
+    refreshModels,
+    refreshingModels,
+    failedCatalogs
   } = useContext(ChatbotUIContext)
 
   const router = useRouter()
@@ -139,68 +136,12 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
       position: variant === "header" ? "bottom-center" : "top-center"
     })
 
-    const providers = [
-      "openai",
-      "google",
-      "azure",
-      "anthropic",
-      "mistral",
-      "groq",
-      "perplexity",
-      "openrouter"
-    ]
-
-    for (const provider of providers) {
-      let providerKey: keyof typeof profile
-
-      if (provider === "google") {
-        providerKey = "google_gemini_api_key"
-      } else if (provider === "azure") {
-        providerKey = "azure_openai_api_key"
-      } else {
-        providerKey = `${provider}_api_key` as keyof typeof profile
-      }
-
-      const models = LLM_LIST_MAP[provider]
-      const envKeyActive = envKeyMap[provider]
-
-      if (!envKeyActive) {
-        const hasApiKey = !!updatedProfile[providerKey]
-
-        if (provider === "openrouter") {
-          if (hasApiKey && availableOpenRouterModels.length === 0) {
-            const openrouterModels: OpenRouterLLM[] =
-              await fetchOpenRouterModels().catch(() => {
-                toast.error(t("research.settings.modelsError"))
-                return []
-              })
-            setAvailableOpenRouterModels(prev => {
-              const newModels = openrouterModels.filter(
-                model =>
-                  !prev.some(prevModel => prevModel.modelId === model.modelId)
-              )
-              return [...prev, ...newModels]
-            })
-          } else if (!hasApiKey) {
-            setAvailableOpenRouterModels([])
-          }
-        } else {
-          if (hasApiKey && Array.isArray(models)) {
-            setAvailableHostedModels(prev => {
-              const newModels = models.filter(
-                model =>
-                  !prev.some(prevModel => prevModel.modelId === model.modelId)
-              )
-              return [...prev, ...newModels]
-            })
-          } else if (!hasApiKey && Array.isArray(models)) {
-            setAvailableHostedModels(prev =>
-              prev.filter(model => !models.includes(model))
-            )
-          }
-        }
-      }
-    }
+    if (
+      Object.keys(changes).some(
+        key => key.endsWith("_api_key") || key === "use_azure_openai"
+      )
+    )
+      refreshModels()
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -401,6 +342,26 @@ export const ProfileSettings: FC<ProfileSettingsProps> = ({
                 </Button>
               </div>
               <div className="rounded-xl border border-teal-600/20 bg-teal-500/[0.06] px-3 py-2.5 text-xs leading-relaxed text-stone-700 dark:border-teal-400/20 dark:bg-teal-400/5 dark:text-white/70">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p role="status" className="min-w-0 flex-1">
+                    {refreshingModels
+                      ? t("research.settings.modelsLoading")
+                      : failedCatalogs.length
+                        ? t("research.settings.modelsError", {
+                            names: failedCatalogs.join(", ")
+                          })
+                        : t("research.settings.modelsHint")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={refreshingModels || saving}
+                    onClick={refreshModels}
+                  >
+                    {t("research.settings.modelsRefresh")}
+                  </Button>
+                </div>
                 <p>{t("research.settings.keysIntro")}</p>
                 <p className="mt-1.5 text-stone-500 dark:text-white/45">
                   {t("research.settings.keysEnvHint")}

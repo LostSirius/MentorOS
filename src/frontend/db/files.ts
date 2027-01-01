@@ -1,7 +1,6 @@
 import { supabase } from "@/lib/supabase/browser-client"
 import { Tables, TablesInsert, TablesUpdate } from "@/supabase/types"
-import mammoth from "mammoth"
-import { toast } from "sonner"
+import { FILE_NAME_MAX } from "./limits"
 import { uploadFile } from "./storage/files"
 
 export const getFileById = async (fileId: string) => {
@@ -58,199 +57,62 @@ export const getFileWorkspacesByFileId = async (fileId: string) => {
   return file as typeof file & { workspaces: Tables<"workspaces">[] }
 }
 
-export const createFileBasedOnExtension = async (
-  file: File,
-  fileRecord: TablesInsert<"files">,
-  workspace_id: string,
-  embeddingsProvider: "openai" | "local"
-) => {
-  const fileExtension = file.name.split(".").pop()
-
-  if (fileExtension === "docx") {
-    const arrayBuffer = await file.arrayBuffer()
-    const result = await mammoth.extractRawText({
-      arrayBuffer
-    })
-
-    return createDocXFile(
-      result.value,
-      file,
-      fileRecord,
-      workspace_id,
-      embeddingsProvider
-    )
-  } else {
-    return createFile(file, fileRecord, workspace_id, embeddingsProvider)
-  }
+export async function indexAttachment(
+  id: string,
+  provider: "openai" | "local"
+) {
+  const formData = new FormData()
+  formData.append("file_id", id)
+  formData.append("embeddingsProvider", provider)
+  const response = await fetch("/api/retrieval/process", {
+    method: "POST",
+    body: formData
+  })
+  if (!response.ok) throw new Error("Indexing failed")
 }
 
-// For non-docx files
+// Display names are not storage paths. Keep Unicode and the real suffix so
+// citations, downloads and later re-indexing all identify the same document.
+export function attachmentName(name: string, original: string) {
+  const suffix =
+    original.match(/\.(csv|docx|json|md|markdown|pdf|txt)$/i)?.[0] || ""
+  const clean = (name || original).replace(/[\\/]/g, "_").trim()
+  const stem =
+    suffix && clean.toLowerCase().endsWith(suffix.toLowerCase())
+      ? clean.slice(0, -suffix.length)
+      : clean
+  return (
+    Array.from(stem || "document")
+      .slice(0, FILE_NAME_MAX - suffix.length)
+      .join("") + suffix
+  )
+}
+
 export const createFile = async (
   file: File,
   fileRecord: TablesInsert<"files">,
-  workspace_id: string,
+  workspaceId: string,
   embeddingsProvider: "openai" | "local"
 ) => {
-  let validFilename = fileRecord.name.replace(/[^a-z0-9.]/gi, "_").toLowerCase()
-  const extension = file.name.split(".").pop()
-  const extensionIndex = validFilename.lastIndexOf(".")
-  const baseName = validFilename.substring(0, (extensionIndex < 0) ? undefined : extensionIndex)
-  const maxBaseNameLength = 100 - (extension?.length || 0) - 1
-  if (baseName.length > maxBaseNameLength) {
-    fileRecord.name = baseName.substring(0, maxBaseNameLength) + "." + extension
-  } else {
-    fileRecord.name = baseName + "." + extension
-  }
-  const { data: createdFile, error } = await supabase
-    .from("files")
-    .insert([fileRecord])
-    .select("*")
-    .single()
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  await createFileWorkspace({
-    user_id: createdFile.user_id,
-    file_id: createdFile.id,
-    workspace_id
+  const id = crypto.randomUUID()
+  const name = attachmentName(fileRecord.name, file.name)
+  // An oversized file or failed transfer must not create a phantom attachment.
+  const file_path = await uploadFile(file, {
+    name,
+    user_id: fileRecord.user_id,
+    file_id: id
   })
-
-  const filePath = await uploadFile(file, {
-    name: createdFile.name,
-    user_id: createdFile.user_id,
-    file_id: createdFile.id
+  const { error } = await supabase.rpc("register_file", {
+    workspaceId,
+    file: { ...fileRecord, id, file_path, name, tokens: 0 }
   })
-
-  await updateFile(createdFile.id, {
-    file_path: filePath
-  })
-
-  try {
-    const formData = new FormData()
-    formData.append("file_id", createdFile.id)
-    formData.append("embeddingsProvider", embeddingsProvider)
-
-    const response = await fetch("/api/retrieval/process", {
-      method: "POST",
-      body: formData
-    })
-
-    if (!response.ok) {
-      const responseText = await response.text()
-      let errorMessage = `HTTP ${response.status}`
-      try {
-        const json = JSON.parse(responseText)
-        errorMessage = json.message || errorMessage
-      } catch {
-        errorMessage = responseText.slice(0, 200) || errorMessage
-      }
-      console.warn(`Embedding skipped for file ${createdFile.id}: ${errorMessage}`)
-      toast.warning(
-        `File uploaded, but retrieval indexing failed: ${errorMessage}`
-      )
-    }
-  } catch (e: any) {
-    console.warn("Embedding step failed (non-critical), file still usable:", e)
-    toast.warning(
-      `File uploaded, but retrieval indexing failed: ${e?.message || String(e)}`
-    )
-  }
-
-  const fetchedFile = await getFileById(createdFile.id)
-
-  return fetchedFile
+  if (error) throw new Error(error.message)
+  // A saved file remains available for a manual retry after an index failure.
+  await indexAttachment(id, embeddingsProvider).catch(() => undefined)
+  return getFileById(id)
 }
 
-// // Handle docx files
-export const createDocXFile = async (
-  text: string,
-  file: File,
-  fileRecord: TablesInsert<"files">,
-  workspace_id: string,
-  embeddingsProvider: "openai" | "local"
-) => {
-  // Match createFile sanitization — Chinese / unicode names break btoa in storage paths.
-  let validFilename = fileRecord.name.replace(/[^a-z0-9.]/gi, "_").toLowerCase()
-  const extension = file.name.split(".").pop() || "docx"
-  const extensionIndex = validFilename.lastIndexOf(".")
-  const baseName = validFilename.substring(
-    0,
-    extensionIndex < 0 ? undefined : extensionIndex
-  )
-  const maxBaseNameLength = 100 - extension.length - 1
-  if (baseName.length > maxBaseNameLength) {
-    fileRecord.name = baseName.substring(0, maxBaseNameLength) + "." + extension
-  } else {
-    fileRecord.name = (baseName || "document") + "." + extension
-  }
-
-  const { data: createdFile, error } = await supabase
-    .from("files")
-    .insert([fileRecord])
-    .select("*")
-    .single()
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  await createFileWorkspace({
-    user_id: createdFile.user_id,
-    file_id: createdFile.id,
-    workspace_id
-  })
-
-  const filePath = await uploadFile(file, {
-    name: createdFile.name,
-    user_id: createdFile.user_id,
-    file_id: createdFile.id
-  })
-
-  await updateFile(createdFile.id, {
-    file_path: filePath
-  })
-
-  try {
-    const response = await fetch("/api/retrieval/process/docx", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        text: text,
-        fileId: createdFile.id,
-        embeddingsProvider,
-        fileExtension: "docx"
-      })
-    })
-
-    if (!response.ok) {
-      const responseText = await response.text()
-      let errorMessage = `HTTP ${response.status}`
-      try {
-        const json = JSON.parse(responseText)
-        errorMessage = json.message || errorMessage
-      } catch {
-        errorMessage = responseText.slice(0, 200) || errorMessage
-      }
-      console.warn(`Embedding skipped for docx ${createdFile.id}: ${errorMessage}`)
-      toast.warning(
-        `DOCX uploaded, but retrieval indexing failed: ${errorMessage}`
-      )
-    }
-  } catch (e: any) {
-    console.warn("Embedding step failed (non-critical), file still usable:", e)
-    toast.warning(
-      `DOCX uploaded, but retrieval indexing failed: ${e?.message || String(e)}`
-    )
-  }
-
-  const fetchedFile = await getFileById(createdFile.id)
-
-  return fetchedFile
-}
+export const createFileBasedOnExtension = createFile
 
 export const createFiles = async (
   files: TablesInsert<"files">[],

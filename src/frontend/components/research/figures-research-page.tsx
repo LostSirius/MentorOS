@@ -14,6 +14,7 @@ import {
 import { resolveModelProvider } from "@/lib/copilot-generator"
 import { emitPetEvent } from "@/lib/desktop-pet/events"
 import {
+  DEFAULT_IMAGE_GEN_SETTINGS,
   isImageGenConfigured,
   loadImageGenSettings,
   saveImageGenSettings,
@@ -166,9 +167,12 @@ export const FiguresResearchPage: FC = () => {
     loadImageGenSettings()
   )
   const [imageLoading, setImageLoading] = useState(false)
+  const [imageSettingsUnsaved, setImageSettingsUnsaved] = useState(false)
   const busy = figuresLoading || imageLoading
   useEffect(() => {
-    setImageGen(loadImageGenSettings())
+    if (!imageSettingsUnsaved) setImageGen(loadImageGenSettings())
+  }, [researchSignal, active?.id, imageSettingsUnsaved])
+  useEffect(() => {
     setImageLoading(false)
     setTableIndex(undefined)
   }, [researchSignal, active?.id])
@@ -176,7 +180,12 @@ export const FiguresResearchPage: FC = () => {
   const imageConfigured = isImageGenConfigured(imageGen)
   const persistImageGen = (next: ImageGenSettings) => {
     setImageGen(next)
-    saveImageGenSettings(next)
+    try {
+      saveImageGenSettings(next)
+      setImageSettingsUnsaved(false)
+    } catch {
+      setImageSettingsUnsaved(true)
+    }
   }
 
   const selectFigure = (id: string) => {
@@ -677,6 +686,14 @@ export const FiguresResearchPage: FC = () => {
               <p className="text-xs text-stone-600 dark:text-white/65">
                 {t("research.figures.imageApiHint")}
               </p>
+              {imageSettingsUnsaved && (
+                <p
+                  role="alert"
+                  className="text-xs text-amber-800 dark:text-amber-200"
+                >
+                  {t("research.figures.imageApiUnsaved")}
+                </p>
+              )}
               <div className="grid gap-2 pane-sm:grid-cols-2">
                 <label className="block text-xs text-stone-600 dark:text-white/70">
                   Base URL
@@ -696,7 +713,7 @@ export const FiguresResearchPage: FC = () => {
                     onChange={e =>
                       persistImageGen({ ...imageGen, model: e.target.value })
                     }
-                    placeholder="dall-e-3"
+                    placeholder={DEFAULT_IMAGE_GEN_SETTINGS.model}
                     className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs dark:border-white/10 dark:bg-black/20"
                   />
                 </label>
@@ -723,6 +740,9 @@ export const FiguresResearchPage: FC = () => {
                     className="mt-1 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs dark:border-white/10 dark:bg-black/20"
                   >
                     <option value="1024x1024">1024×1024</option>
+                    <option value="1536x1024">1536×1024</option>
+                    <option value="1024x1536">1024×1536</option>
+                    <option value="auto">auto</option>
                     <option value="1792x1024">1792×1024</option>
                     <option value="1024x1792">1024×1792</option>
                   </select>

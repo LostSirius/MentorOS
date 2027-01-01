@@ -137,6 +137,8 @@
       "backToStart": "Back to top",
       "files": {
         "preview": "Attachment preview",
+        "picker": "Choose a saved file",
+        "noMatch": "No matches. Press Esc to keep editing.",
         "open": "Preview",
         "remove": "Remove attachment",
         "hide": "Hide files",
@@ -157,6 +159,14 @@
         "save": "Save annotations",
         "undo": "Undo",
         "fileMissing": "Could not open this attachment.",
+        "imageTooLarge": "Compress this image to 6 MB or less before attaching it.",
+        "detachError": "Could not detach the file. It is still available. Please retry.",
+        "reindex": "Rebuild attachment index",
+        "indexing": "Rebuilding index…",
+        "indexDone": "The selected files are indexed. You can retry your question.",
+        "indexLocal": "Index {{count}} attachment(s) on this computer. First use needs a model download or an offline cache.",
+        "indexHosted": "Rebuilding sends text from {{count}} attachment(s) to {{provider}}. Switch to local retrieval in model settings to keep text on this computer.",
+        "indexFailed": "Check these files and the embedding service, then retry. {{names}}",
         "tooLarge": "This image is too large to annotate. You can still send the original."
       },
       "quick": "Quick navigation",
@@ -239,7 +249,10 @@
     },
     "load": {
       "waitForFiles": "Wait for attachments to finish processing.",
-      "indexMissing": "No matching file index. Check the embedding provider and whether the upload finished indexing.",
+      "missingModel": "This chat’s model is unavailable. Refresh the model list in Settings or choose another model.",
+      "contextFull": "Your question, instructions and sources exceed the context length. Shorten the input, use fewer sources or increase the context length.",
+      "incompleteReply": "The reply stopped early. Your conversation and draft are unchanged. Shorten the prompt or check the service and retry.",
+      "indexMissing": "An attachment has no matching index. Check the embedding provider in model settings, then rebuild the index in retrieval settings.",
       "retrievalError": "File search failed. Check the selected file and embedding service. Local search needs a model download or an offline cache.",
       "chatChanged": "This chat changed in another tab. Copy your draft, reload and retry.",
       "editNotice": "Saving will replace the rest of this conversation with a new reply.",
@@ -339,7 +352,10 @@
         "retry": "Retry"
       },
       "saveError": "Settings could not be saved. Your edits are still here.",
-      "modelsError": "Settings saved. The model list could not be refreshed.",
+      "modelsLoading": "Refreshing models…",
+      "modelsHint": "Refresh the list after starting a local model service.",
+      "modelsRefresh": "Refresh models",
+      "modelsError": "Could not load models from {{names}}. Other connected services are still available.",
       "title": "Settings",
       "tabBackup": "Backup",
       "backup": {
@@ -797,7 +813,8 @@
         "ai_image": "Pixels come from a dedicated image API you configure — not the chat model."
       },
       "imageApiTitle": "Dedicated image API (separate from chat)",
-      "imageApiHint": "These credentials are used only for /images/generations. Literature, writing, and design briefs still use the chat panel model.",
+      "imageApiHint": "This browser stores the image key and sends it to the configured provider only for generation. Check the address and model before generating. Charges may apply. Other tasks still use the chat model.",
+      "imageApiUnsaved": "This browser could not save the image settings. You can still use them until you leave this page.",
       "imageApiReady": "Image API configured",
       "imageApiMissing": "Fill Base URL, API Key, and model",
       "imagePromptLabel": "Image prompt",

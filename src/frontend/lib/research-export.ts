@@ -6,15 +6,22 @@ export function downloadTextFile(
   mime = "text/plain;charset=utf-8"
 ): void {
   if (typeof window === "undefined") return
-  const blob = new Blob([content], { type: mime })
+  downloadBlob(filename, new Blob([content], { type: mime }))
+}
+
+export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
   a.download = filename
   document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
+  try {
+    a.click()
+  } finally {
+    a.remove()
+    // Let the browser start reading the blob before releasing its URL.
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }
 
 export async function copyText(content: string): Promise<boolean> {

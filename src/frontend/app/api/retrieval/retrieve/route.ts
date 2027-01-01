@@ -39,6 +39,7 @@ export async function POST(req: Request) {
       "match_file_items_" + provider,
       {
         query_embedding: query,
+        require_all_files: true,
         match_count: sourceCount,
         file_ids: ids
       }

@@ -739,7 +739,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace *,
+  .workspace-popover,
   .workspace-popover *,
+  .workspace-settings,
   .workspace-settings * {
     transition-duration: 0s;
     animation-duration: 0.01ms;

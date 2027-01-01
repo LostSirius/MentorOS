@@ -2,7 +2,6 @@ import { ChatbotUIContext } from "@/context/context"
 import { ChatDraftContext } from "@/context/chat-draft-context"
 import { ChatPanelVisible } from "@/context/workspace-view"
 import useHotkey from "@/lib/hooks/use-hotkey"
-import { LLM_LIST } from "@/lib/models/llm/llm-list"
 import { cn } from "@/lib/utils"
 import {
   IconBolt,
@@ -11,9 +10,8 @@ import {
   IconSend
 } from "@tabler/icons-react"
 import Image from "next/image"
-import { FC, useContext, useRef, useState } from "react"
+import { FC, useContext, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { Input } from "../ui/input"
 import { TextareaAutosize } from "../ui/textarea-autosize"
 import { VoiceInputButton } from "../copilot/voice-input"
@@ -32,13 +30,14 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
 
   const panelVisible = useContext(ChatPanelVisible)
 
-  const [isTyping, setIsTyping] = useState<boolean>(false)
+  // Re-rendering a controlled textarea at compositionstart can restore its
+  // previous value before Firefox delivers the committed input.
+  const composing = useRef(false)
 
   const {
     chatMessages,
     isGenerating,
     selectedAssistant,
-    chatSettings,
     selectedTools,
     setSelectedTools,
     assistantImages
@@ -51,14 +50,13 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
     userInput,
     focusPrompt,
     setFocusPrompt,
-    focusFile,
     focusTool,
     setFocusTool,
     isToolPickerOpen,
     isPromptPickerOpen,
     setIsPromptPickerOpen,
     isFilePickerOpen,
-    setFocusFile
+    setIsFilePickerOpen
   } = useContext(ChatDraftContext)
 
   const {
@@ -79,14 +77,39 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
   } = useChatHistoryHandler()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const commands = useRef<HTMLDivElement>(null)
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (
-      isTyping ||
+      composing.current ||
       event.nativeEvent.isComposing ||
       event.nativeEvent.keyCode === 229
     )
       return
+    if (isFilePickerOpen && event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      setIsFilePickerOpen(false)
+      return
+    }
+    if (
+      isFilePickerOpen &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      ["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(event.key)
+    ) {
+      const matches = commands.current?.querySelectorAll<HTMLButtonElement>(
+        "#chat-file-options button"
+      )
+      if (matches?.length) {
+        // When matches exist, Enter moves into the list. A second
+        // explicit choice attaches the file without submitting the draft.
+        event.preventDefault()
+        matches[event.key === "ArrowUp" ? matches.length - 1 : 0].focus()
+        return
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
       if (isGenerating || !userInput.trim()) return
@@ -95,12 +118,7 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
     }
 
     // Consolidate conditions to avoid TypeScript error
-    if (
-      isPromptPickerOpen ||
-      isFilePickerOpen ||
-      isToolPickerOpen ||
-      isAssistantPickerOpen
-    ) {
+    if (isPromptPickerOpen || isToolPickerOpen || isAssistantPickerOpen) {
       if (
         event.key === "Tab" ||
         event.key === "ArrowUp" ||
@@ -109,7 +127,6 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
         event.preventDefault()
         // Toggle focus based on picker type
         if (isPromptPickerOpen) setFocusPrompt(!focusPrompt)
-        if (isFilePickerOpen) setFocusFile(!focusFile)
         if (isToolPickerOpen) setFocusTool(!focusTool)
         if (isAssistantPickerOpen) setFocusAssistant(!focusAssistant)
       }
@@ -137,17 +154,9 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
   }
 
   const handlePaste = (event: React.ClipboardEvent) => {
-    const imagesAllowed = LLM_LIST.find(
-      llm => llm.modelId === chatSettings?.model
-    )?.imageInput
-
     const items = event.clipboardData.items
     for (const item of items) {
       if (item.type.indexOf("image") === 0) {
-        if (!imagesAllowed) {
-          toast.error(t("research.ui.files.imageUnavailable"))
-          return
-        }
         const file = item.getAsFile()
         if (!file) return
         handleSelectDeviceFile(file)
@@ -203,13 +212,17 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
       </div>
 
       <div className="chat-composer">
-        <div className="absolute bottom-full left-0 z-10 mb-1 max-h-[min(40dvh,300px)] w-full overflow-auto rounded-xl">
-          <ChatCommandInput />
+        <div
+          ref={commands}
+          className="absolute bottom-full left-0 z-10 mb-1 max-h-[min(40dvh,300px)] w-full overflow-auto rounded-xl"
+        >
+          <ChatCommandInput returnFocus={handleFocusChatInput} />
         </div>
         <TextareaAutosize
           textareaRef={chatInputRef}
           className="chat-compose-field"
           aria-label={t("research.load.message")}
+          aria-controls={isFilePickerOpen ? "chat-file-options" : undefined}
           placeholder={t("research.load.placeholder")}
           onValueChange={handleInputChange}
           value={userInput}
@@ -217,8 +230,12 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
           maxRows={10}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          onCompositionStart={() => setIsTyping(true)}
-          onCompositionEnd={() => setIsTyping(false)}
+          onCompositionStart={() => {
+            composing.current = true
+          }}
+          onCompositionEnd={() => {
+            composing.current = false
+          }}
         />
 
         <div className="chat-compose-actions">

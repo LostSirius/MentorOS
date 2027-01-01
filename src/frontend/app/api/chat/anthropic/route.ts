@@ -5,19 +5,19 @@ import { getServerProfile } from "@/lib/server/server-chat-helpers"
 import { getBase64FromDataURL, getMediaTypeFromDataURL } from "@/lib/utils"
 import { ChatSettings } from "@/types"
 import Anthropic from "@anthropic-ai/sdk"
-import { AnthropicStream, StreamingTextResponse } from "ai"
+import { chatStream } from "@/lib/server/chat-stream"
 import { NextRequest } from "next/server"
 
 export const runtime = "nodejs"
 
 export async function POST(request: NextRequest) {
-  const json = await request.json()
-  const { chatSettings, messages } = json as {
-    chatSettings: ChatSettings
-    messages: any[]
-  }
-
   try {
+    const json = await request.json()
+    const { chatSettings, messages } = json as {
+      chatSettings: ChatSettings
+      messages: any[]
+    }
+
     const profile = await getServerProfile()
 
     const system = messages
@@ -58,6 +58,8 @@ export async function POST(request: NextRequest) {
 
     const anthropic = new Anthropic({
       apiKey: providerKey(profile.anthropic_api_key),
+      timeout: 120000,
+      maxRetries: 0,
       ...(process.env.ANTHROPIC_BASE_URL
         ? { baseURL: process.env.ANTHROPIC_BASE_URL }
         : {})
@@ -77,10 +79,19 @@ export async function POST(request: NextRequest) {
         max_tokens: limits.MAX_TOKEN_OUTPUT_LENGTH,
         stream: true
       },
-      { signal: request.signal }
+      { signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]) }
     )
 
-    return new StreamingTextResponse(AnthropicStream(response))
+    return chatStream(request, response, chunk => ({
+      text:
+        chunk.type === "content_block_delta" &&
+        chunk.delta.type === "text_delta"
+          ? chunk.delta.text
+          : undefined,
+      reason:
+        chunk.type === "message_delta" ? chunk.delta.stop_reason : undefined,
+      finished: chunk.type === "message_stop"
+    }))
   } catch (error) {
     return chatFailure(error, request)
   }

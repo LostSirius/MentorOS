@@ -32,8 +32,6 @@ export type ChatDraftContextValue = {
   setToolCommand: Dispatch<SetStateAction<string>>
   focusPrompt: boolean
   setFocusPrompt: Dispatch<SetStateAction<boolean>>
-  focusFile: boolean
-  setFocusFile: Dispatch<SetStateAction<boolean>>
   focusTool: boolean
   setFocusTool: Dispatch<SetStateAction<boolean>>
   focusAssistant: boolean
@@ -63,8 +61,6 @@ export const ChatDraftContext = createContext<ChatDraftContextValue>({
   setToolCommand: noop,
   focusPrompt: false,
   setFocusPrompt: noop,
-  focusFile: false,
-  setFocusFile: noop,
   focusTool: false,
   setFocusTool: noop,
   focusAssistant: false,
@@ -86,7 +82,6 @@ export const ChatDraftProvider: FC<{ children: ReactNode }> = ({
   const [isToolPickerOpen, setIsToolPickerOpen] = useState(false)
   const [toolCommand, setToolCommand] = useState("")
   const [focusPrompt, setFocusPrompt] = useState(false)
-  const [focusFile, setFocusFile] = useState(false)
   const [focusTool, setFocusTool] = useState(false)
   const [focusAssistant, setFocusAssistant] = useState(false)
   const [atCommand, setAtCommand] = useState("")
@@ -110,8 +105,6 @@ export const ChatDraftProvider: FC<{ children: ReactNode }> = ({
       setToolCommand,
       focusPrompt,
       setFocusPrompt,
-      focusFile,
-      setFocusFile,
       focusTool,
       setFocusTool,
       focusAssistant,
@@ -130,7 +123,6 @@ export const ChatDraftProvider: FC<{ children: ReactNode }> = ({
       isToolPickerOpen,
       toolCommand,
       focusPrompt,
-      focusFile,
       focusTool,
       focusAssistant,
       atCommand,
@@ -139,6 +131,8 @@ export const ChatDraftProvider: FC<{ children: ReactNode }> = ({
   )
 
   return (
-    <ChatDraftContext.Provider value={value}>{children}</ChatDraftContext.Provider>
+    <ChatDraftContext.Provider value={value}>
+      {children}
+    </ChatDraftContext.Provider>
   )
 }

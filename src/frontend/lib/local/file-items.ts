@@ -71,6 +71,7 @@ export function matchFileItems(
       .map(file => file.id)
   )
   const matches = []
+  const indexed = new Set<string>()
   for (const item of db.file_items) {
     if (!allowed.has(item.file_id) || item.user_id !== LOCAL_USER_ID) continue
     const v = vector(item[provider + "_embedding"])
@@ -82,6 +83,7 @@ export function matchFileItems(
       0
     )
     if (!Number.isFinite(score)) continue
+    indexed.add(item.file_id)
     const { id, file_id, content, tokens } = item
     matches.push({
       id,
@@ -91,6 +93,8 @@ export function matchFileItems(
       similarity: Math.max(-1, Math.min(1, score))
     })
   }
+  if (args.require_all_files && files.some(id => !indexed.has(id)))
+    return { data: null, error: { message: "A selected file needs indexing." } }
   matches.sort((a, b) => b.similarity - a.similarity)
   return { data: matches.slice(0, count), error: null }
 }

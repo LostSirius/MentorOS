@@ -69,7 +69,13 @@ export function ensureSeedData(db: LocalDatabase): LocalDatabase {
     // Keep local defaults current without wiping user edits to name/instructions
     db.workspaces = db.workspaces.map(w => {
       if (w.id !== LOCAL_WORKSPACE_ID) return w
-      const legacy = ["gpt-4-turbo-preview", "gpt-4-1106-preview", "supervisor-skills"]
+      const legacy = ["gpt-4-1106-preview", "supervisor-skills"]
+      if (
+        !db.profiles.some(
+          p => p.user_id === LOCAL_USER_ID && p.use_azure_openai
+        )
+      )
+        legacy.push("gpt-4-turbo-preview")
       if (legacy.includes(w.default_model)) {
         return { ...w, default_model: "gpt-4o", default_context_length: 16000 }
       }

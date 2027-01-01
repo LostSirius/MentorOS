@@ -7,6 +7,7 @@ import {
   adaptMessagesForGoogleGemini
 } from "@/lib/build-prompt"
 import { consumeReadableStream, throwIfAborted } from "@/lib/consume-stream"
+import { ollamaUrl } from "@/lib/models/fetch-models"
 import { Tables } from "@/supabase/types"
 import {
   ChatFile,
@@ -161,11 +162,16 @@ export const handleLocalChat = async (
   setChatMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
   setToolInUse: React.Dispatch<React.SetStateAction<string>>
 ) => {
-  const formattedMessages = await buildFinalMessages(payload, profile, [])
+  const formattedMessages = await buildFinalMessages(
+    payload,
+    profile,
+    [],
+    false
+  )
 
-  // Ollama API: https://github.com/jmorganca/ollama/blob/main/docs/api.md
+  if (!ollamaUrl) throw new Error("Ollama is not configured.")
   const response = await fetchChatResponse(
-    process.env.NEXT_PUBLIC_OLLAMA_URL + "/api/chat",
+    ollamaUrl + "/api/chat",
     {
       model: chatSettings.model,
       messages: formattedMessages,
@@ -204,7 +210,12 @@ export const handleHostedChat = async (
       ? "azure"
       : modelData.provider
 
-  let draftMessages = await buildFinalMessages(payload, profile, chatImages)
+  const draftMessages = await buildFinalMessages(
+    payload,
+    profile,
+    chatImages,
+    modelData.imageInput
+  )
 
   let formattedMessages: any[] = []
   if (provider === "google") {
@@ -255,7 +266,10 @@ export const fetchChatResponse = async (
 ) => {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(isHosted ? { Accept: "application/x-ndjson" } : {})
+    },
     body: JSON.stringify(body),
     signal: controller.signal
   })
@@ -301,7 +315,10 @@ export const processResponse = async (
       )
     },
     controller.signal,
-    isHosted ? "text" : "ollama"
+    !isHosted ||
+      response.headers.get("content-type")?.startsWith("application/x-ndjson")
+      ? "ndjson"
+      : "text"
   )
   if (!fullText.trim()) throw new Error("The model returned an empty reply")
   return fullText
@@ -353,7 +370,8 @@ export async function saveChatTurn({
   const saved = await commitChatTurn({
     chatId,
     workspaceId: workspace.id,
-    settings: chat ? undefined : settings,
+    newChat: !chat,
+    settings,
     expected: history.map(({ message }) => [
       message.id,
       message.updated_at ?? null

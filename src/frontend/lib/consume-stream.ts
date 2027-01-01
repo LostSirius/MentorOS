@@ -4,21 +4,24 @@ export function throwIfAborted(signal: AbortSignal) {
   }
 }
 
-// Network chunks can end inside a UTF-8 character or an Ollama JSON record.
+export class IncompleteReplyError extends Error {}
+
+// Network chunks can end inside a UTF-8 character or a JSON record.
 export async function consumeReadableStream(
   stream: ReadableStream<Uint8Array>,
   callback: (chunk: string) => void,
   signal: AbortSignal,
-  format: "text" | "ollama" = "text"
+  format: "text" | "ndjson" = "text"
 ): Promise<void> {
   throwIfAborted(signal)
   const reader = stream.getReader()
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder("utf-8", { fatal: true })
   const cancel = () => {
     void reader.cancel().catch(() => {})
   }
   signal.addEventListener("abort", cancel, { once: true })
   let pending = ""
+  let finished = false
 
   function emit(text: string, done: boolean) {
     if (format === "text") {
@@ -29,13 +32,21 @@ export async function consumeReadableStream(
     pending = done ? "" : (records.pop() ?? "")
     for (const line of records) {
       if (!line.trim()) continue
-      const record = JSON.parse(line)
-      if (record.error) throw new Error(record.error)
+      if (finished) throw new IncompleteReplyError()
+      let record
+      try {
+        record = JSON.parse(line)
+      } catch {
+        throw new IncompleteReplyError()
+      }
+      if (!record || record.error || record.done_reason === "length")
+        throw new IncompleteReplyError()
+      finished = record.done === true
       const content = record.message?.content
       if (typeof content === "string") {
         if (content) callback(content)
-      } else if (!record.done) {
-        throw new Error("Invalid model response")
+      } else if (!finished) {
+        throw new IncompleteReplyError()
       }
     }
   }
@@ -45,10 +56,16 @@ export async function consumeReadableStream(
       const { done, value } = await reader.read()
       throwIfAborted(signal)
       emit(decoder.decode(value, { stream: !done }), done)
-      if (done) break
+      if (done) {
+        if (format === "ndjson" && !finished) throw new IncompleteReplyError()
+        break
+      }
     }
   } catch (error) {
-    if (!signal.aborted) cancel()
+    if (!signal.aborted) {
+      cancel()
+      if (format === "ndjson") throw new IncompleteReplyError()
+    }
     throw error
   } finally {
     signal.removeEventListener("abort", cancel)

@@ -386,6 +386,10 @@ textarea.chat-compose-field::placeholder {
   );
   padding: 12px;
 }
+/* Keep the closed child menu from catching Escape in the settings panel. */
+.workspace-popover.model-library[data-state="closed"] {
+  animation: none;
+}
 .model-sources {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

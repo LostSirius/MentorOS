@@ -69,6 +69,34 @@ describe("single-user storage", () => {
     expect(fs.readFileSync(file)).toEqual(before)
   })
 
+  it("registers a file and its workspace link together, rejecting duplicates and stale workspaces", () => {
+    const workspace = store.readDb().workspaces[0]
+    const record = {
+      id: "sample",
+      name: "实验 记录.txt",
+      file_path: workspace.user_id + "/sample",
+      user_id: workspace.user_id
+    }
+    const add = (workspaceId: string) =>
+      engine.executeQuery({
+        table: "messages",
+        action: "rpc",
+        rpcName: "register_file",
+        rpcArgs: { workspaceId, file: record }
+      })
+    expect(add("gone").error).toBeTruthy()
+    expect(store.readDb().files).toHaveLength(0)
+    expect(add(workspace.id).error).toBeNull()
+    expect(add(workspace.id).error).toBeTruthy()
+    expect(store.readDb().files).toEqual([expect.objectContaining(record)])
+    expect(store.readDb().file_workspaces).toEqual([
+      expect.objectContaining({
+        workspace_id: workspace.id,
+        file_id: record.id
+      })
+    ])
+  })
+
   it("keeps the original attachment after a failed replacement", () => {
     const name = "user/实验 记录.txt"
     uploads.saveUpload("files", name, Buffer.from("before"))

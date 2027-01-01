@@ -1,46 +1,44 @@
 import { ChatbotUIContext } from "@/context/context"
-import { createDocXFile, createFile } from "@/db/files"
-import { LLM_LIST } from "@/lib/models/llm/llm-list"
-import mammoth from "mammoth"
+import { createFile } from "@/db/files"
+import { workspaceModel } from "@/lib/models/workspace"
+import { MESSAGE_IMAGE_LIMIT } from "@/db/storage/message-images"
 import { useContext } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
-export const ACCEPTED_FILE_TYPES = [
+const documentTypes = [
   "text/csv",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/json",
   "text/markdown",
   "application/pdf",
   "text/plain"
-].join(",")
-
-const ACCEPTED_EXTENSIONS = [
-  ".csv",
-  ".docx",
-  ".json",
-  ".md",
-  ".markdown",
-  ".pdf",
-  ".txt"
 ]
-
-function isAcceptedFile(file: File): boolean {
-  if (file.type && ACCEPTED_FILE_TYPES.split(",").includes(file.type)) {
-    return true
-  }
-  const ext = file.name.toLowerCase().slice(file.name.lastIndexOf("."))
-  return ACCEPTED_EXTENSIONS.includes(ext)
-}
 
 const EXT_TYPE_MAP: Record<string, string> = {
   ".csv": "csv",
-  ".docx": "vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".docx": "docx",
   ".json": "json",
   ".md": "markdown",
   ".markdown": "markdown",
   ".pdf": "pdf",
   ".txt": "plain"
+}
+
+// Native pickers may not register Markdown or may report an empty MIME
+// type. Advertise the same extensions that the indexer accepts.
+export const ACCEPTED_FILE_TYPES = [
+  ...documentTypes,
+  ...Object.keys(EXT_TYPE_MAP)
+].join(",")
+
+function isAcceptedFile(file: File): boolean {
+  const dot = file.name.lastIndexOf(".")
+  return (
+    documentTypes.includes(file.type) ||
+    (dot >= 0 &&
+      Object.hasOwn(EXT_TYPE_MAP, file.name.slice(dot).toLowerCase()))
+  )
 }
 
 function resolveFileType(file: File): string {
@@ -49,32 +47,11 @@ function resolveFileType(file: File): string {
     const ext = file.name.toLowerCase().slice(dotIdx)
     if (EXT_TYPE_MAP[ext]) return EXT_TYPE_MAP[ext]
   }
+  if (file.type.includes("wordprocessingml")) return "docx"
   if (file.type && file.type !== "application/octet-stream") {
     return file.type.split("/")[1]
   }
   return "plain"
-}
-
-function isPdfFile(file: File, simplifiedFileType: string): boolean {
-  return (
-    simplifiedFileType === "pdf" ||
-    file.type.includes("pdf") ||
-    file.name.toLowerCase().endsWith(".pdf")
-  )
-}
-
-function isDocxFile(file: File, simplifiedFileType: string): boolean {
-  return (
-    simplifiedFileType.includes(
-      "vnd.openxmlformats-officedocument.wordprocessingml.document"
-    ) ||
-    simplifiedFileType.includes("docx") ||
-    file.type.includes(
-      "vnd.openxmlformats-officedocument.wordprocessingml.document"
-    ) ||
-    file.type.includes("docx") ||
-    file.name.toLowerCase().endsWith(".docx")
-  )
 }
 
 export const useSelectFileHandler = () => {
@@ -85,6 +62,10 @@ export const useSelectFileHandler = () => {
     loadedWorkspace,
     profile,
     chatSettings,
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels,
     setNewMessageImages,
     setNewMessageFiles,
     setShowFilesDisplay,
@@ -92,9 +73,12 @@ export const useSelectFileHandler = () => {
     setUseRetrieval
   } = useContext(ChatbotUIContext)
 
-  const acceptsImages = LLM_LIST.find(
-    llm => llm.modelId === chatSettings?.model
-  )?.imageInput
+  const acceptsImages = workspaceModel(chatSettings?.model, [
+    models,
+    availableHostedModels,
+    availableLocalModels,
+    availableOpenRouterModels
+  ])?.imageInput
   const filesToAccept = acceptsImages
     ? ACCEPTED_FILE_TYPES + ",image/*"
     : ACCEPTED_FILE_TYPES
@@ -107,152 +91,69 @@ export const useSelectFileHandler = () => {
       toast.error(t("research.ui.files.notReady"))
       return
     }
+    if (file.type.startsWith("image/") && !acceptsImages) {
+      toast.error(t("research.ui.files.imageUnavailable"))
+      return
+    }
     if (!file.type.startsWith("image/") && !isAcceptedFile(file)) {
       toast.error(t("research.ui.files.unsupported"))
       return
     }
 
+    const image = file.type.startsWith("image/")
+    if (image && file.size > MESSAGE_IMAGE_LIMIT) {
+      toast.error(t("research.ui.files.imageTooLarge"))
+      return
+    }
     setShowFilesDisplay(true)
-    setUseRetrieval(true)
-
-    let simplifiedFileType = resolveFileType(file)
-    const reader = new FileReader()
-
-    if (file.type.startsWith("image/")) {
-      reader.readAsDataURL(file)
-    } else {
-      if (simplifiedFileType.includes("vnd.adobe.pdf")) {
-        simplifiedFileType = "pdf"
-      } else if (isDocxFile(file, simplifiedFileType)) {
-        simplifiedFileType = "docx"
-      }
-
+    if (!image) {
+      setUseRetrieval(true)
+      const type = resolveFileType(file)
       const loadingId = `loading-${crypto.randomUUID()}`
-
       setNewMessageFiles(prev => [
         ...prev,
-        {
-          id: loadingId,
-          name: file.name,
-          type: simplifiedFileType,
-          file: file
-        }
+        { id: loadingId, name: file.name, type, file }
       ])
-
-      if (isDocxFile(file, simplifiedFileType)) {
-        try {
-          const arrayBuffer = await file.arrayBuffer()
-          const result = await mammoth.extractRawText({
-            arrayBuffer
-          })
-
-          const createdFile = await createDocXFile(
-            result.value,
-            file,
-            {
-              user_id: profile.user_id,
-              description: "",
-              file_path: "",
-              name: file.name,
-              size: file.size,
-              tokens: 0,
-              type: simplifiedFileType
-            },
-            selectedWorkspace.id,
-            chatSettings.embeddingsProvider
+      try {
+        const saved = await createFile(
+          file,
+          {
+            user_id: profile.user_id,
+            description: "",
+            file_path: "",
+            name: file.name,
+            size: file.size,
+            tokens: 0,
+            type
+          },
+          selectedWorkspace.id,
+          chatSettings.embeddingsProvider
+        )
+        if (loadedWorkspace.current !== selectedWorkspace.id) return
+        setFiles(prev => [...prev, saved])
+        if (loadedChatRoute.current !== startingRoute) return
+        setNewMessageFiles(prev =>
+          prev.map(item =>
+            item.id === loadingId
+              ? { id: saved.id, name: saved.name, type: saved.type, file }
+              : item
           )
-
-          if (loadedWorkspace.current !== selectedWorkspace.id) return
-          setFiles(prev => [...prev, createdFile])
-
-          setNewMessageFiles(prev =>
-            prev.map(item =>
-              item.id === loadingId
-                ? {
-                    id: createdFile.id,
-                    name: createdFile.name,
-                    type: createdFile.type,
-                    file: file
-                  }
-                : item
-            )
-          )
-        } catch (error: any) {
+        )
+        if (!saved.tokens) toast.warning(t("research.load.indexMissing"))
+      } catch (error) {
+        setNewMessageFiles(prev => prev.filter(item => item.id !== loadingId))
+        if (loadedChatRoute.current === startingRoute)
           toast.error(
             t("research.ui.files.uploadError", {
-              reason: error?.message || String(error)
+              reason: error instanceof Error ? error.message : String(error)
             }),
-            {
-              duration: 10000
-            }
+            { duration: 10000 }
           )
-          setNewMessageFiles(prev => {
-            const next = prev.filter(f => f.id !== loadingId)
-            if (next.length === 0) setShowFilesDisplay(false)
-            return next
-          })
-        }
-        return
-      }
-
-      if (isPdfFile(file, simplifiedFileType)) {
-        reader.readAsArrayBuffer(file)
-      } else {
-        reader.readAsText(file)
-      }
-
-      reader.onload = async function () {
-        try {
-          const createdFile = await createFile(
-            file,
-            {
-              user_id: profile.user_id,
-              description: "",
-              file_path: "",
-              name: file.name,
-              size: file.size,
-              tokens: 0,
-              type: simplifiedFileType
-            },
-            selectedWorkspace.id,
-            chatSettings.embeddingsProvider
-          )
-
-          if (loadedWorkspace.current !== selectedWorkspace.id) return
-          setFiles(prev => [...prev, createdFile])
-
-          setNewMessageFiles(prev =>
-            prev.map(item =>
-              item.id === loadingId
-                ? {
-                    id: createdFile.id,
-                    name: createdFile.name,
-                    type: createdFile.type,
-                    file: file
-                  }
-                : item
-            )
-          )
-        } catch (error: any) {
-          toast.error(
-            t("research.ui.files.uploadError", {
-              reason: error?.message || String(error)
-            }),
-            {
-              duration: 10000
-            }
-          )
-          setNewMessageFiles(prev => prev.filter(f => f.id !== loadingId))
-        }
-      }
-
-      reader.onerror = () => {
-        toast.error(t("research.ui.files.readError"))
-        setNewMessageFiles(prev => prev.filter(f => f.id !== loadingId))
       }
       return
     }
 
+    const reader = new FileReader()
     // Images
     reader.onload = function () {
       if (
@@ -287,6 +188,7 @@ export const useSelectFileHandler = () => {
     reader.onerror = () => {
       toast.error(t("research.ui.files.readError"))
     }
+    reader.readAsDataURL(file)
   }
 
   return {

@@ -7,6 +7,7 @@ import { literatureMarkdown, searchOutcome } from "@/lib/literature-result"
 import { selectLiteratureEvidence } from "@/lib/server/literature-selection"
 import {
   fetchOpenAlex,
+  searchMultiSource,
   fetchSemanticScholar
 } from "@/lib/server/scholarly-search"
 
@@ -116,7 +117,15 @@ function mockSources(
       return new Response("", { status: 429 })
     if (url.hostname === "export.arxiv.org")
       return new Response("<feed></feed>")
-    return Response.json({})
+    if (url.hostname === "api.crossref.org")
+      return Response.json({ message: { items: [] } })
+    if (url.hostname === "www.ebi.ac.uk") return Response.json({ hitCount: 0 })
+    if (url.hostname === "eutils.ncbi.nlm.nih.gov")
+      return Response.json({ esearchresult: { idlist: [] } })
+    if (url.hostname === "doaj.org") return Response.json({ results: [] })
+    if (url.hostname === "dblp.org")
+      return Response.json({ result: { hits: { "@total": "0" } } })
+    throw new Error("Unexpected external request")
   })
   return { calls, prompts }
 }
@@ -127,6 +136,52 @@ afterEach(() => {
 })
 
 describe("literature review route, no external requests", () => {
+  it("distinguishes an HTTP 200 error body from an empty index and preserves other results", async () => {
+    const fetcher = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async url => {
+        switch (new URL(String(url)).hostname) {
+          case "api.semanticscholar.org":
+            return Response.json({ data: [paper] })
+          case "api.openalex.org":
+            return new Response("limited", { status: 429 })
+          case "www.ebi.ac.uk":
+            return Response.json({ hitCount: 0 })
+          case "dblp.org":
+            return new Response("<!doctype html><title>not a result</title>")
+          case "export.arxiv.org":
+            return new Response("<feed></feed>")
+          case "eutils.ncbi.nlm.nih.gov":
+            return String(url).includes("esearch")
+              ? Response.json({ esearchresult: { idlist: ["123"] } })
+              : Response.json({ error: "missing summary" })
+          default:
+            return Response.json({ error: "PRIVATE_PROVIDER_NOTICE" })
+        }
+      })
+    const result = await searchMultiSource("search reporting")
+    expect(result.papers).toHaveLength(1)
+    expect(result.sourcesUsed).toEqual(["Semantic Scholar"])
+    for (const source of ["DOAJ", "Crossref", "DBLP", "PubMed"]) {
+      expect(result.searches.find(row => row.source === source)).toMatchObject({
+        status: "error",
+        count: 0
+      })
+    }
+    expect(
+      result.searches.find(row => row.source === "Europe PMC")
+    ).toMatchObject({ status: "ok", count: 0 })
+    expect(
+      result.searches.find(row => row.source === "OpenAlex")
+    ).toMatchObject({ status: "error", httpStatus: 429 })
+    expect(
+      fetcher.mock.calls.filter(([url]) =>
+        String(url).includes("api.openalex.org")
+      )
+    ).toHaveLength(1)
+    expect(JSON.stringify(result)).not.toContain("PRIVATE_PROVIDER_NOTICE")
+  })
+
   it("merges independent provider responses, separates original evidence, and reports partial source outages", async () => {
     const { calls, prompts } = mockSources({ crossref: true })
     const response = await POST(request())

@@ -60,6 +60,30 @@ function text(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
 }
 
+// Only pass column names. In a two-column categorical table there is exactly
+// one possible axis assignment. Still validate the model's answer against
+// every source row via bindFigureChart before a preview can be shown.
+function describeColumns(table: FigureTable) {
+  const numeric = numericColumns(table)
+  const categories = table.columns.filter(column => !numeric.includes(column))
+  return {
+    columns: table.columns,
+    numericColumns: numeric,
+    requiredAxes:
+      numeric.length === 1 && categories.length === 1
+        ? { xKey: categories[0], series: [{ key: numeric[0] }] }
+        : undefined
+  }
+}
+
+function auditActions(value: unknown) {
+  if (!Array.isArray(value)) return text(value)
+  // Preserve a list of actions, never stringify checklist objects or
+  // turn a model-supplied pass/fail verdict into an author's check.
+  if (!value.every(item => text(item))) return ""
+  return value.map(item => text(item)).join("\n")
+}
+
 function buildPrompt(
   req: FiguresRequest,
   locale: FigureLocale,
@@ -72,7 +96,8 @@ function buildPrompt(
     design:
       "Describe the layout and explain how the proposed panels address the author's claim.",
     render: `Return chartSpec as {"chartType":"bar|line|area|scatter","xKey":"exact column","series":[{"key":"exact numeric column"}]}.
-Choose one to six distinct numeric series, with a separate numeric X for scatter.
+Use one chart type. xKey must differ from every series key. Choose one to six distinct numeric series.
+If data.requiredAxes is present, copy its xKey and series exactly into chartSpec and use a categorical bar chart. Scatter requires a separate numeric X.
 Only the application binds data. Omit rows, labels, colours and numbers. Do not infer any outcome from the headers.`,
     code: `Return codeArtifact for ${req.codeLanguage}. Load data from the user's table or an external data file. Do not hard-code experimental observations.`,
     prompt:
@@ -108,9 +133,7 @@ Only the application binds data. Omit rows, labels, colours and numbers. Do not 
               }))
           : undefined
     },
-    data: table
-      ? { columns: table.columns, numericColumns: numericColumns(table) }
-      : req.dataPayload,
+    data: table ? describeColumns(table) : req.dataPayload,
     current: req.existing && {
       layoutNotes: text(req.existing.layoutNotes),
       caption: text(req.existing.captionDraft),
@@ -134,7 +157,7 @@ HAS EXPERIMENT RESULTS: ${hasResults ? "yes" : "no"}
 Write guidance and captions in ${locale === "zh" ? "Simplified Chinese" : "English"}.
 ${
   audit
-    ? "Return auditNotes with concrete review actions only. Do not rewrite the figure."
+    ? 'Return {"auditNotes":"..."} with a single plain text string of concrete actions for the author. You have no rendered image. Do not certify pass/fail, assume visual properties or rewrite the figure.'
     : `Return layoutNotes and optionally paradigm, tool, captionDraft, panelPlan, paletteNotes. ${instructions[req.deliverable]}`
 }
 Use a single JSON object. qcSuggestions may flag items for the author to check, using booleans keyed by ${FIGURE_QC_KEYS.join(", ")}.
@@ -154,7 +177,8 @@ function parseBundle(
   }
   const qcSuggestions = normalizeQc(parsed.qcSuggestions || parsed.qc)
   if (req.mode === "audit") {
-    const auditNotes = text(parsed.auditNotes) || text(parsed.layoutNotes)
+    const auditNotes =
+      auditActions(parsed.auditNotes) || text(parsed.layoutNotes)
     if (!auditNotes || !req.existing) return null
     return emptyFigureSpec(
       locale,

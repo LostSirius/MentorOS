@@ -1,5 +1,7 @@
 // Run after next build. Both the app and the synthetic model catalog use loopback.
 const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const os = require("node:os")
 const http = require("node:http")
 const path = require("node:path")
 
@@ -17,7 +19,16 @@ async function check() {
     res.writeHead(req.url === "/v1/models" ? 200 : 404, {
       "Content-Type": "application/json"
     })
-    res.end(JSON.stringify({ data: [{ id: "local-test-model" }] }))
+    res.end(
+      JSON.stringify({
+        data: [
+          { id: "local-test-model" },
+          { id: "gpt-image-example" },
+          { id: "whisper-1" },
+          { id: "   " }
+        ]
+      })
+    )
   })
   process.env.NODE_ENV = "production"
   process.env.NEXT_TELEMETRY_DISABLED = "1"
@@ -26,6 +37,11 @@ async function check() {
   process.env.ANTHROPIC_MODEL = "local-config-test"
 
   const next = require("next")
+  const parent = process.cwd()
+  // Proxy discovery reads the profile. Never let a local test pick up a
+  // real profile override and send it to the synthetic provider.
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mentoros-runtime-"))
+  process.chdir(scratch)
   const app = next({ dev: false, dir: path.resolve(__dirname, "..") })
   const server = http.createServer(app.getRequestHandler())
   try {
@@ -55,9 +71,17 @@ async function check() {
     // Receiving the response headers is insufficient: an unresolved
     // translation promise can keep a streamed layout open indefinitely.
     const workspace = "00000000-0000-4000-8000-000000000003"
-    // The default English locale is served without a language prefix.
+    // Both bare and explicit locale links must stay on the current origin.
     const chat = "/" + workspace + "/chat"
-    for (const route of ["/zh", chat, "/zh" + chat]) {
+    for (const route of [
+      "/",
+      "/zh",
+      "/en",
+      chat,
+      "/zh" + chat,
+      "/en" + chat,
+      "/en/help"
+    ]) {
       const html = await (await get(route)).text()
       assert.match(html, /<\/html>\s*$/i, route)
       assert.doesNotMatch(
@@ -70,6 +94,8 @@ async function check() {
     server.close()
     catalog.close()
     await app.close()
+    process.chdir(parent)
+    fs.rmSync(scratch, { recursive: true, force: true })
   }
 }
 

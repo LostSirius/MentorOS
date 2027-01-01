@@ -1,4 +1,4 @@
-import { isUsingEnvironmentKey } from "@/lib/envs"
+import { isUsingEnvironmentKey, openAIBaseURL } from "@/lib/envs"
 import { createResponse } from "@/lib/server/server-utils"
 import { EnvKey } from "@/types/key-type"
 import { VALID_ENV_KEYS } from "@/types/valid-keys"
@@ -43,8 +43,8 @@ export async function GET() {
       isUsingEnvKeyMap,
       configured: {
         anthropicModel: process.env.ANTHROPIC_MODEL || null,
-        anthropicProxy: Boolean(process.env.ANTHROPIC_BASE_URL),
-        openaiProxy: Boolean(process.env.OPENAI_API_BASE)
+        anthropicProxy: Boolean(process.env.ANTHROPIC_BASE_URL?.trim()),
+        openaiProxy: Boolean(openAIBaseURL())
       }
     },
     200

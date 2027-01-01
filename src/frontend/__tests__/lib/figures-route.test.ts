@@ -3,6 +3,7 @@
 import { NextRequest } from "next/server"
 import { POST } from "@/app/api/figures/route"
 import { POST as imagePOST } from "@/app/api/figures/image/route"
+import { DEFAULT_IMAGE_GEN_SETTINGS } from "@/lib/image-gen-settings"
 import { emptyExperiment } from "@/lib/experiment-types"
 import { emptyFigureSpec, emptyQc } from "@/lib/figure-types"
 
@@ -100,6 +101,9 @@ it("honours the author's selection, rebuilds all rows, strips invented labels, a
   ])
   const body = JSON.parse(fetchMock.mock.calls[0][1].body)
   expect(body.messages[1].content).toContain("numericColumns")
+  expect(body.messages[1].content).toContain(
+    '"requiredAxes":{"xKey":"method","series":[{"key":"score"}]}'
+  )
   expect(body.messages[1].content).not.toContain("0.81")
   expect(body.messages[0].content).toContain(
     "An audit provides recommendations only"
@@ -152,6 +156,7 @@ it("keeps unattached text out of design prompts and surfaces missing provenance"
 it.each([
   "broken {",
   { chartSpec: { ...chart, xKey: "missing" } },
+  { chartSpec: { ...chart, xKey: "score" } },
   { chartSpec: chart, captionDraft: "A gained 88%" },
   { chartSpec: { ...chart, series: ["not a column"] } },
   { chartSpec: { ...chart, chartType: "scatter" } },
@@ -194,6 +199,27 @@ it("audits without replacing the figure, its caption, or checked items", async (
   })
 })
 
+it("accepts a list of audit actions without changing the author's checks", async () => {
+  const existing = { qc: { vectorExport: false }, layoutNotes: "My design" }
+  model({
+    auditNotes: ["Check contrast", " Verify source units "],
+    qc: { vectorExport: true }
+  })
+  const res = await POST(
+    request({ mode: "audit", dataPayload: source, existing })
+  )
+  expect((await res.json()).figure).toMatchObject({
+    layoutNotes: existing.layoutNotes,
+    qc: existing.qc,
+    auditNotes: "Check contrast\nVerify source units"
+  })
+  model({ auditNotes: [{ status: "Pass" }] })
+  expect(
+    (await POST(request({ mode: "audit", dataPayload: source, existing })))
+      .status
+  ).toBe(502)
+})
+
 it("rejects a clipped image prompt before dispatching any billable request", async () => {
   const imageGen = {
     baseUrl: "https://example.invalid/v1",
@@ -207,6 +233,41 @@ it("rejects a clipped image prompt before dispatching any billable request", asy
   expect((await long.json()).message).toContain("3500")
   expect(fetchMock).not.toHaveBeenCalled()
 })
+
+it.each([DEFAULT_IMAGE_GEN_SETTINGS.model, "gpt-image-1", "legacy-compat"])(
+  "sends only supported fields to the dedicated image service for %s",
+  async model => {
+    const imageGen = {
+      baseUrl: "https://images.example.invalid/v1/images/generations/",
+      apiKey: "image-test-only",
+      model,
+      size: "1536x1024"
+    }
+    const prompt = "A diagram of the algorithm"
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ data: [{ b64_json: "AA==" }] })
+    )
+    const res = await imagePOST(
+      request({ imageGen, prompt, apiKey: "chat-test-only" })
+    )
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({
+      imageUrl: "data:image/png;base64,AA==",
+      source: "b64"
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe("https://images.example.invalid/v1/images/generations")
+    expect(init.headers.Authorization).toBe("Bearer image-test-only")
+    expect(JSON.parse(init.body)).toEqual({
+      model,
+      prompt,
+      n: 1,
+      size: imageGen.size,
+      ...(model === "legacy-compat" ? { response_format: "b64_json" } : {})
+    })
+  }
+)
 
 it("requires a claim and never exposes raw image service errors", async () => {
   const imageGen = {

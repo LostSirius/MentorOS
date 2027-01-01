@@ -44,7 +44,8 @@ export const ModelSelect: FC<ModelSelectProps> = ({
     models,
     availableHostedModels,
     availableLocalModels,
-    availableOpenRouterModels
+    availableOpenRouterModels,
+    refreshingModels
   } = useContext(ChatbotUIContext)
 
   const {
@@ -73,7 +74,15 @@ export const ModelSelect: FC<ModelSelectProps> = ({
 
   if (!profile) return null
   if (!allModels.length)
-    return <p className="model-unavailable">{t("research.ui.unlock")}</p>
+    return (
+      <p className="model-unavailable" role="status">
+        {t(
+          refreshingModels
+            ? "research.settings.modelsLoading"
+            : "research.ui.unlock"
+        )}
+      </p>
+    )
 
   const selected = allModels.find(model => model.modelId === selectedModelId)
   const local = allModels.some(model => model.provider === "ollama")

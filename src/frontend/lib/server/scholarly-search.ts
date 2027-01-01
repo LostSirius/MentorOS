@@ -39,6 +39,14 @@ async function requestSource(
   return response
 }
 
+// Gateways can return a JSON error or an interstitial with HTTP 200. A
+// missing list is only a real zero when the index explicitly reports zero.
+function indexRows(value: unknown, total?: unknown) {
+  if (Array.isArray(value)) return value
+  if (value == null && (total === 0 || total === "0")) return []
+  throw new Error("Invalid scholarly index response")
+}
+
 export async function fetchSemanticScholar(
   query: string,
   limit = 15,
@@ -60,7 +68,7 @@ export async function fetchSemanticScholar(
     { headers, signal }
   )
   const data = await res.json()
-  const items = Array.isArray(data?.data) ? data.data : []
+  const items = indexRows(data?.data, data?.total)
 
   return items
     .map((item: any): ScholarlyPaper | null => {
@@ -110,7 +118,7 @@ export async function fetchOpenAlex(
     signal
   })
   const data = await res.json()
-  const items = Array.isArray(data?.results) ? data.results : []
+  const items = indexRows(data?.results, data?.meta?.count)
 
   return items
     .map((item: any): ScholarlyPaper | null => {
@@ -182,7 +190,10 @@ export async function fetchCrossref(
     signal
   })
   const data = await res.json()
-  const items = Array.isArray(data?.message?.items) ? data.message.items : []
+  const items = indexRows(
+    data?.message?.items,
+    data?.message?.["total-results"]
+  )
 
   return items
     .map((item: any): ScholarlyPaper | null => {
@@ -245,9 +256,7 @@ export async function fetchEuropePmc(
     { headers: { "User-Agent": UA }, signal }
   )
   const data = await res.json()
-  const items = Array.isArray(data?.resultList?.result)
-    ? data.resultList.result
-    : []
+  const items = indexRows(data?.resultList?.result, data?.hitCount)
 
   return items
     .map((item: any): ScholarlyPaper | null => {
@@ -310,9 +319,10 @@ export async function fetchPubmed(
     { headers: { "User-Agent": UA }, signal }
   )
   const searchData = await searchRes.json()
-  const ids: string[] = Array.isArray(searchData?.esearchresult?.idlist)
-    ? searchData.esearchresult.idlist
-    : []
+  const ids: string[] = indexRows(
+    searchData?.esearchresult?.idlist,
+    searchData?.esearchresult?.count
+  )
   if (!ids.length) return []
 
   const summaryParams = new URLSearchParams({
@@ -326,7 +336,9 @@ export async function fetchPubmed(
     { headers: { "User-Agent": UA }, signal }
   )
   const summaryData = await summaryRes.json()
-  const result = summaryData?.result || {}
+  const result = summaryData?.result
+  if (!result || !ids.some(id => result[id]?.title))
+    throw new Error("Missing PubMed summaries")
 
   return ids
     .map((id): ScholarlyPaper | null => {
@@ -375,7 +387,7 @@ export async function fetchDoaj(
     { headers: { "User-Agent": UA }, signal }
   )
   const data = await res.json()
-  const items = Array.isArray(data?.results) ? data.results : []
+  const items = indexRows(data?.results, data?.total)
 
   return items
     .map((row: any): ScholarlyPaper | null => {
@@ -432,9 +444,10 @@ export async function fetchDblp(
     }
   )
   const data = await res.json()
-  const hits = Array.isArray(data?.result?.hits?.hit)
-    ? data.result.hits.hit
-    : []
+  const hits = indexRows(
+    data?.result?.hits?.hit,
+    data?.result?.hits?.["@total"]
+  )
 
   return hits
     .map((hit: any): ScholarlyPaper | null => {

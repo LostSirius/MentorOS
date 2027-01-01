@@ -5,6 +5,7 @@ import type { ChatSettings } from "./chat"
 export interface ChatTurn {
   chatId: string
   workspaceId: string
+  newChat?: boolean
   settings?: ChatSettings
   expected: [id: string, updated: string | null][]
   action: "append" | "edit" | "regenerate"

@@ -1,7 +1,8 @@
 import { ChatbotUIContext } from "@/context/context"
 import { Tables } from "@/supabase/types"
 import { IconBooks } from "@tabler/icons-react"
-import { FC, useContext, useEffect, useRef } from "react"
+import { FC, useContext } from "react"
+import { useTranslation } from "react-i18next"
 import { FileIcon } from "../ui/file-icon"
 
 interface FilePickerProps {
@@ -12,7 +13,6 @@ interface FilePickerProps {
   selectedCollectionIds: string[]
   onSelectFile: (file: Tables<"files">) => void
   onSelectCollection: (collection: Tables<"collections">) => void
-  isFocused: boolean
 }
 
 export const FilePicker: FC<FilePickerProps> = ({
@@ -22,18 +22,12 @@ export const FilePicker: FC<FilePickerProps> = ({
   selectedFileIds,
   selectedCollectionIds,
   onSelectFile,
-  onSelectCollection,
-  isFocused
+  onSelectCollection
 }) => {
   const { files, collections } = useContext(ChatbotUIContext)
 
-  const itemsRef = useRef<(HTMLDivElement | null)[]>([])
-
-  useEffect(() => {
-    if (isFocused && itemsRef.current[0]) {
-      itemsRef.current[0].focus()
-    }
-  }, [isFocused])
+  const { t } = useTranslation()
+  if (!isOpen) return null
 
   const filteredFiles = files.filter(
     file =>
@@ -47,111 +41,76 @@ export const FilePicker: FC<FilePickerProps> = ({
       !selectedCollectionIds.includes(collection.id)
   )
 
-  const handleOpenChange = (isOpen: boolean) => {
-    onOpenChange(isOpen)
-  }
-
-  const handleSelectFile = (file: Tables<"files">) => {
-    onSelectFile(file)
-    handleOpenChange(false)
-  }
-
-  const handleSelectCollection = (collection: Tables<"collections">) => {
-    onSelectCollection(collection)
-    handleOpenChange(false)
-  }
-
-  const getKeyDownHandler =
-    (index: number, type: "file" | "collection", item: any) =>
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Escape") {
-        e.preventDefault()
-        onOpenChange(false)
-      } else if (e.key === "Backspace") {
-        e.preventDefault()
-      } else if (e.key === "Enter") {
-        e.preventDefault()
-
-        if (type === "file") {
-          handleSelectFile(item)
-        } else {
-          handleSelectCollection(item)
-        }
-      } else if (
-        (e.key === "Tab" || e.key === "ArrowDown") &&
-        !e.shiftKey &&
-        index === filteredFiles.length + filteredCollections.length - 1
-      ) {
-        e.preventDefault()
-        itemsRef.current[0]?.focus()
-      } else if (e.key === "ArrowUp" && !e.shiftKey && index === 0) {
-        // go to last element if arrow up is pressed on first element
-        e.preventDefault()
-        itemsRef.current[itemsRef.current.length - 1]?.focus()
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault()
-        const prevIndex =
-          index - 1 >= 0 ? index - 1 : itemsRef.current.length - 1
-        itemsRef.current[prevIndex]?.focus()
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault()
-        const nextIndex = index + 1 < itemsRef.current.length ? index + 1 : 0
-        itemsRef.current[nextIndex]?.focus()
-      }
-    }
+  const options: (Tables<"files"> | Tables<"collections">)[] = [
+    ...filteredFiles,
+    ...filteredCollections
+  ]
 
   return (
-    <>
-      {isOpen && (
-        <div className="flex flex-col space-y-1 rounded-xl border-2 bg-background p-2 text-sm">
-          {filteredFiles.length === 0 && filteredCollections.length === 0 ? (
-            <div className="text-md flex h-14 cursor-pointer items-center justify-center italic hover:opacity-50">
-              No matching files.
-            </div>
-          ) : (
-            <>
-              {[...filteredFiles, ...filteredCollections].map((item, index) => (
-                <div
-                  key={item.id}
-                  ref={ref => {
-                    itemsRef.current[index] = ref
-                  }}
-                  tabIndex={0}
-                  className="flex cursor-pointer items-center rounded p-2 hover:bg-accent focus:bg-accent focus:outline-none"
-                  onClick={() => {
-                    if ("type" in item) {
-                      handleSelectFile(item as Tables<"files">)
-                    } else {
-                      handleSelectCollection(item)
-                    }
-                  }}
-                  onKeyDown={e =>
-                    getKeyDownHandler(
-                      index,
-                      "type" in item ? "file" : "collection",
-                      item
-                    )(e)
-                  }
-                >
-                  {"type" in item ? (
-                    <FileIcon type={(item as Tables<"files">).type} size={32} />
-                  ) : (
-                    <IconBooks size={32} />
-                  )}
-
-                  <div className="ml-3 flex flex-col">
-                    <div className="font-bold">{item.name}</div>
-
-                    <div className="truncate text-sm opacity-80">
-                      {item.description || "No description."}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
-        </div>
+    <div
+      id="chat-file-options"
+      role="group"
+      aria-label={t("research.ui.files.picker")}
+      className="flex flex-col gap-1 rounded-xl border bg-background p-2 text-sm"
+    >
+      {!options.length && (
+        <p
+          role="status"
+          className="px-2 py-3 text-center text-muted-foreground"
+        >
+          {t("research.ui.files.noMatch")}
+        </p>
       )}
-    </>
+      {options.map((item, index) => (
+        <button
+          type="button"
+          key={item.id}
+          className="flex min-w-0 items-center gap-3 rounded-lg p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          title={item.name}
+          onClick={() => {
+            if ("type" in item) onSelectFile(item)
+            else onSelectCollection(item)
+            onOpenChange(false)
+          }}
+          onKeyDown={event => {
+            if (event.key === "Escape" || event.key === "Backspace") {
+              event.preventDefault()
+              event.stopPropagation()
+              onOpenChange(false)
+              return
+            }
+            const key = event.key
+            if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return
+            event.preventDefault()
+            const next =
+              key === "Home"
+                ? 0
+                : key === "End"
+                  ? options.length - 1
+                  : (index + (key === "ArrowUp" ? -1 : 1) + options.length) %
+                    options.length
+            event.currentTarget.parentElement
+              ?.querySelectorAll("button")
+              [next]?.focus()
+          }}
+        >
+          <span className="shrink-0" aria-hidden="true">
+            {"type" in item ? (
+              <FileIcon type={item.type} size={25} />
+            ) : (
+              <IconBooks size={25} />
+            )}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-medium">{item.name}</span>
+            {item.description && (
+              <span className="block truncate text-xs opacity-80">
+                {item.description}
+              </span>
+            )}
+          </span>
+        </button>
+      ))}
+    </div>
   )
 }

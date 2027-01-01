@@ -30,10 +30,14 @@ const buildBasePrompt = (
   return fullPrompt
 }
 
+export class ContextLengthError extends Error {}
+export class ChatImageError extends Error {}
+
 export async function buildFinalMessages(
   payload: ChatPayload,
   profile: Tables<"profiles">,
-  chatImages: MessageImage[]
+  chatImages: MessageImage[],
+  allowImages = true
 ) {
   const {
     chatSettings,
@@ -51,133 +55,51 @@ export async function buildFinalMessages(
     assistant
   )
 
-  const CHUNK_SIZE = chatSettings.contextLength
-  const PROMPT_TOKENS = encode(chatSettings.prompt).length
+  const system = payload.skillSystemPrompt
+    ? `${payload.skillSystemPrompt}\n\n---\n\n${BUILT_PROMPT}`
+    : BUILT_PROMPT
+  let remaining = chatSettings.contextLength - encode(system).length
+  const history: Tables<"messages">[] = []
+  const files = new Map(chatFileItems.map(item => [item.id, item]))
 
-  let remainingTokens = CHUNK_SIZE - PROMPT_TOKENS
+  // Retrieval results are stored against the answer, but accompany the
+  // question in the model input. Attach them to the text BEFORE constructing
+  // image parts so a mixed turn never becomes "[object Object]".
+  for (let index = chatMessages.length - 1; index >= 0; index--) {
+    const { message } = chatMessages[index]
+    const sources =
+      index === chatMessages.length - 1
+        ? messageFileItems
+        : chatMessages[index + 1].fileItems
+            .map(id => files.get(id))
+            .filter((item): item is Tables<"file_items"> => item !== undefined)
+    const content = sources.length
+      ? `${message.content}\n\n${buildRetrievalText(sources)}`
+      : message.content
+    remaining -= encode(content).length
+    if (remaining < 0) break
+    history.unshift({ ...message, content })
+  }
 
-  let usedTokens = 0
-  usedTokens += PROMPT_TOKENS
+  // Do not send an orphaned answer or a system-only request when the
+  // current question plus instructions and sources cannot fit.
+  while (history.length && history[0].role !== "user") history.shift()
+  if (!history.length) throw new ContextLengthError()
 
-  const processedChatMessages = chatMessages.map((chatMessage, index) => {
-    const nextChatMessage = chatMessages[index + 1]
-
-    if (nextChatMessage === undefined) {
-      return chatMessage
-    }
-
-    const nextChatMessageFileItems = nextChatMessage.fileItems
-
-    if (nextChatMessageFileItems.length > 0) {
-      const findFileItems = nextChatMessageFileItems
-        .map(fileItemId =>
-          chatFileItems.find(chatFileItem => chatFileItem.id === fileItemId)
-        )
-        .filter(item => item !== undefined) as Tables<"file_items">[]
-
-      const retrievalText = buildRetrievalText(findFileItems)
-
-      return {
-        message: {
-          ...chatMessage.message,
-          content:
-            `${chatMessage.message.content}\n\n${retrievalText}` as string
-        },
-        fileItems: []
-      }
-    }
-
-    return chatMessage
+  const conversation = history.map(message => {
+    const { role, content, image_paths: paths } = message
+    if (!paths?.length) return { role, content }
+    if (!allowImages) throw new ChatImageError()
+    const images = paths.map(path => {
+      const url = path.startsWith("data:")
+        ? path
+        : chatImages.find(image => image.path === path)?.base64
+      if (!url) throw new ChatImageError()
+      return { type: "image_url", image_url: { url } }
+    })
+    return { role, content: [{ type: "text", text: content }, ...images] }
   })
-
-  let finalMessages = []
-
-  for (let i = processedChatMessages.length - 1; i >= 0; i--) {
-    const message = processedChatMessages[i].message
-    const messageTokens = encode(message.content).length
-
-    if (messageTokens <= remainingTokens) {
-      remainingTokens -= messageTokens
-      usedTokens += messageTokens
-      finalMessages.unshift(message)
-    } else {
-      break
-    }
-  }
-
-  let systemContent = BUILT_PROMPT
-  if (payload.skillSystemPrompt) {
-    systemContent = `${payload.skillSystemPrompt}\n\n---\n\n${systemContent}`
-  }
-
-  let tempSystemMessage: Tables<"messages"> = {
-    chat_id: "",
-    assistant_id: null,
-    content: systemContent,
-    created_at: "",
-    id: processedChatMessages.length + "",
-    image_paths: [],
-    model: payload.chatSettings.model,
-    role: "system",
-    sequence_number: processedChatMessages.length,
-    updated_at: "",
-    user_id: ""
-  }
-
-  finalMessages.unshift(tempSystemMessage)
-
-  finalMessages = finalMessages.map(message => {
-    let content
-
-    if (message.image_paths.length > 0) {
-      content = [
-        {
-          type: "text",
-          text: message.content
-        },
-        ...message.image_paths.map(path => {
-          let formedUrl = ""
-
-          if (path.startsWith("data")) {
-            formedUrl = path
-          } else {
-            const chatImage = chatImages.find(image => image.path === path)
-
-            if (chatImage) {
-              formedUrl = chatImage.base64
-            }
-          }
-
-          return {
-            type: "image_url",
-            image_url: {
-              url: formedUrl
-            }
-          }
-        })
-      ]
-    } else {
-      content = message.content
-    }
-
-    return {
-      role: message.role,
-      content
-    }
-  })
-
-  if (messageFileItems.length > 0) {
-    const retrievalText = buildRetrievalText(messageFileItems)
-
-    finalMessages[finalMessages.length - 1] = {
-      ...finalMessages[finalMessages.length - 1],
-      content: `${
-        finalMessages[finalMessages.length - 1].content
-      }\n\n${retrievalText}`
-    }
-  }
-
-  return finalMessages
+  return [{ role: "system", content: system }, ...conversation]
 }
 
 function buildRetrievalText(fileItems: Tables<"file_items">[]) {
@@ -189,36 +111,35 @@ function buildRetrievalText(fileItems: Tables<"file_items">[]) {
 }
 
 function adaptSingleMessageForGoogleGemini(message: any) {
-
   let adaptedParts = []
 
   let rawParts = []
-  if(!Array.isArray(message.content)) {
-    rawParts.push({type: 'text', text: message.content})
+  if (!Array.isArray(message.content)) {
+    rawParts.push({ type: "text", text: message.content })
   } else {
     rawParts = message.content
   }
 
-  for(let i = 0; i < rawParts.length; i++) {
+  for (let i = 0; i < rawParts.length; i++) {
     let rawPart = rawParts[i]
 
-    if(rawPart.type == 'text') {
-      adaptedParts.push({text: rawPart.text})
-    } else if(rawPart.type === 'image_url') {
+    if (rawPart.type == "text") {
+      adaptedParts.push({ text: rawPart.text })
+    } else if (rawPart.type === "image_url") {
       adaptedParts.push({
         inlineData: {
           data: getBase64FromDataURL(rawPart.image_url.url),
-          mimeType: getMediaTypeFromDataURL(rawPart.image_url.url),
+          mimeType: getMediaTypeFromDataURL(rawPart.image_url.url)
         }
       })
     }
   }
 
-  let role = 'user'
-  if (message.role === 'user') {
-    role = 'user'
-  } else if (message.role === 'assistant' || message.role === 'model') {
-    role = 'model'
+  let role = "user"
+  if (message.role === "user") {
+    role = "user"
+  } else if (message.role === "assistant" || message.role === "model") {
+    role = "model"
   }
 
   return {
@@ -239,7 +160,9 @@ export async function adaptMessagesForGoogleGemini(
     if (message.role === "system") {
       geminiMessages.push({
         role: "system",
-        parts: [{ text: typeof message.content === "string" ? message.content : "" }]
+        parts: [
+          { text: typeof message.content === "string" ? message.content : "" }
+        ]
       })
       continue
     }
@@ -248,4 +171,3 @@ export async function adaptMessagesForGoogleGemini(
 
   return geminiMessages
 }
-

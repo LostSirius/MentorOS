@@ -118,6 +118,8 @@ test("a cited draft survives a complete research cycle, reflow and reload", asyn
   await toggle.click()
   await expect(page.locator("#research-archives")).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(page.locator("#research-archives")).toBeHidden()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
   await expect(toggle).toBeFocused()
 
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -260,13 +262,11 @@ test("a cited draft survives a complete research cycle, reflow and reload", asyn
     expect(snapshot.writing.current.content).toBe(study.polish.content)
     expect(snapshot.experimentRecord.resultTables[0]).toBe(study.csv)
     expect(raw).not.toContain("fixture-loopback")
-    await settings
-      .locator('input[type=file][accept*="json"]')
-      .setInputFiles({
-        name: "backup.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(raw)
-      })
+    await settings.locator('input[type=file][accept*="json"]').setInputFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(raw)
+    })
     await settings
       .getByRole("button", { name: l.settings.backup.confirm })
       .click()

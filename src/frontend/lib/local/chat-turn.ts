@@ -33,6 +33,7 @@ export function applyChatTurn(db: LocalDatabase, turn: ChatTurn) {
     !text(turn.prompt) ||
     !text(turn.reply) ||
     !text(turn.model) ||
+    (turn.newChat !== undefined && typeof turn.newChat !== "boolean") ||
     !Array.isArray(expected) ||
     !strings(turn.imagePaths) ||
     !strings(turn.fileIds) ||
@@ -46,23 +47,31 @@ export function applyChatTurn(db: LocalDatabase, turn: ChatTurn) {
   const existing = db.chats.find(row => row.id === chatId)
   if (!db.workspaces.some(w => w.id === workspaceId && w.user_id === user_id))
     return conflict()
-  if (settings) {
-    if (existing || action !== "append" || expected.length) return conflict()
-    if (
-      typeof settings.prompt !== "string" ||
-      !Number.isFinite(settings.temperature) ||
-      !Number.isFinite(settings.contextLength) ||
-      typeof settings.includeProfileContext !== "boolean" ||
-      typeof settings.includeWorkspaceInstructions !== "boolean" ||
-      !text(settings.embeddingsProvider)
-    )
-      return invalid()
+  // Older clients supplied settings only for the first turn. An explicit
+  // creation flag lets a later successful turn save changes without
+  // recreating a conversation deleted in another tab.
+  const creating = turn.newChat ?? !!settings
+  if (creating) {
+    if (existing || !settings || action !== "append" || expected.length)
+      return conflict()
   } else if (
     !existing ||
     existing.user_id !== user_id ||
     existing.workspace_id !== workspaceId
   ) {
     return conflict()
+  }
+  if (settings) {
+    if (
+      settings.model !== turn.model ||
+      typeof settings.prompt !== "string" ||
+      !Number.isFinite(settings.temperature) ||
+      !Number.isFinite(settings.contextLength) ||
+      typeof settings.includeProfileContext !== "boolean" ||
+      typeof settings.includeWorkspaceInstructions !== "boolean" ||
+      !["local", "openai"].includes(settings.embeddingsProvider)
+    )
+      return invalid()
   }
   const history = db.messages
     .filter(row => row.chat_id === chatId)
@@ -182,6 +191,15 @@ export function applyChatTurn(db: LocalDatabase, turn: ChatTurn) {
       db.chat_files.push({ ...link, chat_id: chatId, file_id })
   }
   chat.updated_at = now
+  if (existing && settings) {
+    chat.model = settings.model
+    chat.prompt = settings.prompt
+    chat.context_length = settings.contextLength
+    chat.temperature = settings.temperature
+    chat.include_profile_context = settings.includeProfileContext
+    chat.include_workspace_instructions = settings.includeWorkspaceInstructions
+    chat.embeddings_provider = settings.embeddingsProvider
+  }
   if (!existing) db.chats.push(chat)
   return { data: { chat, question, answer }, error: null }
 }

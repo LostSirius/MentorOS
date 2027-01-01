@@ -97,8 +97,11 @@ export async function POST(request: NextRequest) {
       n: 1,
       size: imageGen.size || "1024x1024"
     }
-    // Prefer b64 for archival; many gateways also accept response_format
-    body.response_format = "b64_json"
+    // GPT Image always returns base64 and rejects response_format.
+    // https://developers.openai.com/api/reference/resources/images/methods/generate
+    if (!/^gpt-image(?:-|$)/i.test(imageGen.model)) {
+      body.response_format = "b64_json"
+    }
 
     const res = await fetch(endpoint, {
       method: "POST",

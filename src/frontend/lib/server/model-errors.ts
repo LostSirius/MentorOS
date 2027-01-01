@@ -37,7 +37,7 @@ export function providerKey(value: string | null | undefined): string {
       "Configure the selected provider's API key in Settings."
     )
   }
-  return value
+  return value.trim()
 }
 
 /** SDK failures must not echo private provider bodies into chat. */

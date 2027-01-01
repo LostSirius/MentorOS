@@ -1,12 +1,12 @@
 import { supabase } from "@/lib/supabase/browser-client"
 
+export const MESSAGE_IMAGE_LIMIT = 6000000
+
 export const uploadMessageImage = async (path: string, image: File) => {
   const bucket = "message_images"
 
-  const imageSizeLimit = 6000000 // 6MB
-
-  if (image.size > imageSizeLimit) {
-    throw new Error(`Image must be less than ${imageSizeLimit / 1000000}MB`)
+  if (image.size > MESSAGE_IMAGE_LIMIT) {
+    throw new Error(`Maximum image size: ${MESSAGE_IMAGE_LIMIT / 1000000}MB`)
   }
 
   const { error } = await supabase.storage.from(bucket).upload(path, image, {

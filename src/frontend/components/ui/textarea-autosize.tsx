@@ -10,6 +10,7 @@ interface TextareaAutosizeProps {
   className?: string
 
   "aria-label"?: string
+  "aria-controls"?: string
   placeholder?: string
   minRows?: number
   maxRows?: number
@@ -26,6 +27,7 @@ export const TextareaAutosize: FC<TextareaAutosizeProps> = ({
   textareaRef,
   className,
   "aria-label": label,
+  "aria-controls": controls,
   placeholder = "",
   minRows = 1,
   maxRows = 6,
@@ -45,6 +47,7 @@ export const TextareaAutosize: FC<TextareaAutosizeProps> = ({
       minRows={minRows}
       maxRows={minRows > maxRows ? minRows : maxRows}
       aria-label={label}
+      aria-controls={controls}
       placeholder={placeholder}
       value={value}
       maxLength={maxLength}

@@ -7,18 +7,16 @@ import { FilePicker } from "./file-picker"
 import { PromptPicker } from "./prompt-picker"
 import { ToolPicker } from "./tool-picker"
 
-interface ChatCommandInputProps {}
+interface ChatCommandInputProps {
+  returnFocus: () => void
+}
 
-export const ChatCommandInput: FC<ChatCommandInputProps> = ({}) => {
+export const ChatCommandInput: FC<ChatCommandInputProps> = ({
+  returnFocus
+}) => {
   const { newMessageFiles, chatFiles } = useContext(ChatbotUIContext)
-  const {
-    slashCommand,
-    isFilePickerOpen,
-    setIsFilePickerOpen,
-    hashtagCommand,
-    focusPrompt,
-    focusFile
-  } = useContext(ChatDraftContext)
+  const { isFilePickerOpen, setIsFilePickerOpen, hashtagCommand } =
+    useContext(ChatDraftContext)
 
   const { handleSelectUserFile, handleSelectUserCollection } =
     usePromptAndCommand()
@@ -30,14 +28,16 @@ export const ChatCommandInput: FC<ChatCommandInputProps> = ({}) => {
       <FilePicker
         isOpen={isFilePickerOpen}
         searchQuery={hashtagCommand}
-        onOpenChange={setIsFilePickerOpen}
+        onOpenChange={open => {
+          setIsFilePickerOpen(open)
+          if (!open) returnFocus()
+        }}
         selectedFileIds={[...newMessageFiles, ...chatFiles].map(
           file => file.id
         )}
         selectedCollectionIds={[]}
         onSelectFile={handleSelectUserFile}
         onSelectCollection={handleSelectUserCollection}
-        isFocused={focusFile}
       />
 
       <ToolPicker />

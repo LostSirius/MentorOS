@@ -264,9 +264,7 @@ const AdvancedContent: FC<AdvancedContentProps> = ({
               {profile?.use_azure_openai ? "Azure OpenAI" : "OpenAI"}
             </SelectItem>
 
-            {window.location.hostname === "localhost" && (
-              <SelectItem value="local">{t("research.ui.local")}</SelectItem>
-            )}
+            <SelectItem value="local">{t("research.ui.local")}</SelectItem>
           </SelectContent>
         </Select>
       </div>

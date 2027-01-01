@@ -15,6 +15,7 @@ import {
   ARCHIVE_STORAGE_KEY,
   listArchives
 } from "@/lib/research-archive"
+import { downloadBlob } from "@/lib/research-export"
 import {
   IconBook2,
   IconFileDownload,
@@ -23,20 +24,6 @@ import {
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../ui/button"
-
-function download(blob: Blob) {
-  const anchor = document.createElement("a")
-  const url = URL.createObjectURL(blob)
-  anchor.href = url
-  anchor.download = `mentoros-archive-${new Date().toISOString().replace(/[:.]/g, "-")}.json`
-  document.body.appendChild(anchor)
-  try {
-    anchor.click()
-  } finally {
-    anchor.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-}
 
 export function ArchiveTransfer({
   onRestoring
@@ -103,7 +90,11 @@ export function ArchiveTransfer({
   const exportFile = async () => {
     start()
     try {
-      download(await exportArchiveBackup(selected))
+      const blob = await exportArchiveBackup(selected)
+      downloadBlob(
+        `mentoros-archive-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
+        blob
+      )
       setStatus(t(key + "downloaded"))
     } catch (error) {
       setFailure(

@@ -196,6 +196,8 @@
       "backToStart": "返回页首",
       "files": {
         "preview": "附件预览",
+        "picker": "从已有文件中选择",
+        "noMatch": "没有匹配的文件。按 Esc 继续编辑。",
         "open": "预览",
         "remove": "移除此附件",
         "hide": "收起附件",
@@ -216,6 +218,14 @@
         "save": "保存标注",
         "undo": "撤销",
         "fileMissing": "无法打开此附件。",
+        "imageTooLarge": "图片不能超过 6 MB，请压缩后重新添加。",
+        "detachError": "附件移除失败，原文件已保留，请重试。",
+        "reindex": "重建附件索引",
+        "indexing": "正在重建索引…",
+        "indexDone": "已重建所选附件的索引，可以重新提问。",
+        "indexLocal": "在本机为 {{count}} 个附件重建索引。首次使用需下载模型或配置离线缓存。",
+        "indexHosted": "重建索引会将这 {{count}} 个附件的文字发送给 {{provider}}。可在模型设置中切换到本地检索。",
+        "indexFailed": "未能为以下附件重建索引，请检查文件和向量服务后重试。{{names}}",
         "tooLarge": "图片尺寸过大，暂不支持标注。原图仍可发送。"
       },
       "quick": "快速跳转",
@@ -298,7 +308,10 @@
     },
     "load": {
       "waitForFiles": "请等附件处理完成后再发送。",
-      "indexMissing": "当前向量服务找不到可用的文件索引。请核对服务选择和附件处理结果，再重试。",
+      "missingModel": "找不到这次会话使用的模型。请在设置里刷新模型列表，或选择其他模型。",
+      "contextFull": "当前问题、指令和检索材料已超过上下文长度。请缩短内容、减少检索条数或调大上下文长度。",
+      "incompleteReply": "回复中途结束，已保留原消息和草稿。请缩短问题或检查模型服务后重试。",
+      "indexMissing": "有附件缺少可用索引。请核对模型设置中的向量服务，再从附件的检索设置中重建索引。",
       "retrievalError": "文件检索失败，请检查文件和向量服务。首次使用本地检索需要下载模型或提供离线缓存。",
       "chatChanged": "这段对话已在其他页面修改。请复制草稿，刷新后再试。",
       "editNotice": "保存成功后，这条消息后面的内容会被新回复替换。",
@@ -398,7 +411,10 @@
         "retry": "重试"
       },
       "saveError": "设置保存失败，修改仍保留在当前窗口。",
-      "modelsError": "设置已保存，暂时无法刷新模型列表。",
+      "modelsLoading": "正在更新模型列表…",
+      "modelsHint": "启动本地模型服务后，可在这里重新加载列表。",
+      "modelsRefresh": "刷新模型",
+      "modelsError": "暂时无法获取 {{names}} 的模型列表。其他已连接的服务仍可使用。",
       "title": "设置",
       "tabBackup": "备份",
       "backup": {
@@ -856,7 +872,8 @@
         "ai_image": "像素由专用生图 API 生成；须自行配置 Base URL / Key / 模型，不会调用对话 API。"
       },
       "imageApiTitle": "专用生图 API（与对话分离）",
-      "imageApiHint": "此处凭证仅用于 /images/generations。文献、撰写、设计方案等仍使用聊天里的模型与密钥。",
+      "imageApiHint": "专用密钥保存在此浏览器中，仅在生图时发送至下方配置的服务。生成可能计费，请核对地址和模型。其他模块仍使用聊天模型。",
+      "imageApiUnsaved": "浏览器未能保存生图配置。当前页面仍可使用，离开后需重新填写。",
       "imageApiReady": "生图 API 已配置",
       "imageApiMissing": "请填写 Base URL、API Key 与模型",
       "imagePromptLabel": "生图提示词",

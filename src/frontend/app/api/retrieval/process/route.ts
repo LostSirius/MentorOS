@@ -1,5 +1,6 @@
 import {
   processCSV,
+  processDocX,
   processJSON,
   processMarkdown,
   processPdf,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/retrieval/indexing"
 import { getServerProfile } from "@/lib/server/server-chat-helpers"
 import type { FileItemChunk } from "@/types"
+import { extractRawText } from "mammoth"
 
 export async function POST(req: Request) {
   try {
@@ -27,7 +29,10 @@ export async function POST(req: Request) {
       .download(file.file_path)
     if (error || !blob)
       throw new RetrievalError("Uploaded file not found.", 404)
-    const fileExtension = file.name.split(".").pop()?.toLowerCase()
+    const fileExtension =
+      file.name
+        .match(/\.(csv|docx|json|md|markdown|pdf|txt)$/i)?.[1]
+        .toLowerCase() || file.type
     let chunks: FileItemChunk[] = []
 
     switch (fileExtension) {
@@ -37,12 +42,25 @@ export async function POST(req: Request) {
       case "json":
         chunks = await processJSON(blob)
         break
+      case "docx": {
+        try {
+          const { value } = await extractRawText({
+            buffer: Buffer.from(await blob.arrayBuffer())
+          })
+          chunks = await processDocX(value)
+        } catch {
+          throw new RetrievalError("Could not read this DOCX file.", 422)
+        }
+        break
+      }
+      case "markdown":
       case "md":
         chunks = await processMarkdown(blob)
         break
       case "pdf":
         chunks = await processPdf(blob)
         break
+      case "plain":
       case "txt":
         chunks = await processTxt(blob)
         break
